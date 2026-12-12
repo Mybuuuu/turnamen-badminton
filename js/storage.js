@@ -116,7 +116,7 @@
     }
   }
 
-  /** Tim disimpan terpisah agar reset hasil tidak menghapus nama yang sudah diatur. */
+  /** Tim, slot lolos, dan ronde disimpan terpisah dari hasil pertandingan. */
   function loadTeams() {
     if (!store) return {};
     try {
@@ -135,6 +135,7 @@
       if (!group || !Array.isArray(group.teams) || group.teams.length < 2 || group.teams.length > 16) return;
       clean[groupId] = {
         qualifyingSlots: Number(group.qualifyingSlots),
+        roundAssignments: group.roundAssignments && typeof group.roundAssignments === 'object' ? group.roundAssignments : {},
         teams: group.teams.map((team) => ({
           id: String(team.id), code: String(team.code || team.id), name: String(team.name).trim(), players: team.players.map((p) => String(p).trim()),
         })),

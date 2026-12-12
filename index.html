@@ -133,9 +133,14 @@
     <form id="team-form">
       <div class="dialog-header">
         <h2 id="team-title">Nama tim &amp; pemain</h2>
-        <p class="dialog-meta">Atur nama, peserta, dan slot lolos semifinal. Jadwal serta klasemen mengikuti roster terbaru.</p>
+        <p class="dialog-meta">Atur nama, peserta, slot semifinal, dan ronde pertandingan agar pemain tidak dijadwalkan bersamaan.</p>
       </div>
       <div id="team-editor-list" class="team-editor-list"></div>
+      <div class="team-round-auto-tools">
+        <button type="button" class="btn btn-secondary" data-auto-rounds>Rapikan ronde otomatis</button>
+        <p>Memindahkan partai yang bertabrakan dengan perubahan sesedikit mungkin. Tinjau hasilnya, lalu simpan pengaturan.</p>
+      </div>
+      <div id="team-round-status" aria-live="polite"></div>
       <div class="dialog-actions">
         <span class="spacer"></span>
         <button type="button" class="btn btn-secondary" id="team-cancel">Batal</button>

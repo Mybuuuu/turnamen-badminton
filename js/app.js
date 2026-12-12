@@ -12,7 +12,7 @@
   TOURNAMENT.groups.forEach((group) => {
     const savedGroup = savedTeams && savedTeams[group.id];
     if (savedGroup && Array.isArray(savedGroup.teams) && savedGroup.teams.length >= 2) {
-      BT.data.setTeams(group.id, savedGroup.teams, savedGroup.qualifyingSlots);
+      BT.data.setTeams(group.id, savedGroup.teams, savedGroup.qualifyingSlots, savedGroup.roundAssignments);
     } else if (savedTeams && savedTeams.teams) {
       // Migrasi nama tim versi penyimpanan lama.
       group.teams.forEach((team) => {
@@ -62,6 +62,99 @@
       `</span>`;
   }
 
+  function roundAssignmentsFromEditor() {
+    const assignments = {};
+    TOURNAMENT.groups.forEach((group) => {
+      assignments[group.id] = {};
+      $$(`[data-match-round-group="${group.id}"]`, teamForm).forEach((input) => {
+        const round = Number(input.value);
+        if (Number.isInteger(round) && round >= 1 && round <= BT.data.MAX_ROUNDS) {
+          assignments[group.id][input.dataset.matchPair] = round;
+        }
+      });
+    });
+    return assignments;
+  }
+
+  function playerNamesFromEditor() {
+    const players = {};
+    TOURNAMENT.groups.forEach((group) => {
+      const fieldset = $(`[data-qualifying-slots="${group.id}"]`, teamForm).closest('fieldset');
+      players[group.id] = {};
+      $$('.team-editor-row', fieldset).forEach((row) => {
+        const teamId = row.dataset.teamId;
+        players[group.id][teamId] = [0, 1].map((i) => {
+          const input = $(`[data-team-field="player-${i}"]`, row);
+          return input ? input.value.trim() : '';
+        }).filter(Boolean);
+      });
+    });
+    return players;
+  }
+
+  function renderRoundConflictStatus() {
+    const conflicts = BT.data.getRoundConflicts(TOURNAMENT, roundAssignmentsFromEditor(), playerNamesFromEditor());
+    const target = $('#team-round-status');
+    if (!target) return;
+    if (!conflicts.length) {
+      target.innerHTML = '<p class="notice notice-clear" role="status">Tidak ada pemain yang dijadwalkan pada dua pertandingan di ronde yang sama.</p>';
+      return;
+    }
+    target.innerHTML = `<div class="notice notice-warning" role="status"><strong>${conflicts.length} bentrok jadwal terdeteksi.</strong><ul class="round-conflict-list">${conflicts.map((item) => {
+      const fixtures = item.matches.map(({ match, team, group }) => `${esc(group.name)} · Partai ${match.number} (${esc(team.code)} ${esc(team.name)})`).join(' dan ');
+      return `<li>Ronde ${item.round}: ${esc(item.playerName)} — ${fixtures}</li>`;
+    }).join('')}</ul><span>Ubah nomor ronde pada salah satu partai yang bertabrakan.</span></div>`;
+  }
+
+  function hasPendingScheduleRosterChanges() {
+    return TOURNAMENT.groups.some((group) => {
+      const fieldset = $(`[data-qualifying-slots="${group.id}"]`, teamForm).closest('fieldset');
+      const rows = $$('.team-editor-row', fieldset);
+      return rows.length !== group.teams.length || rows.some((row) => !group.teamById[row.dataset.teamId]);
+    });
+  }
+
+  function autoArrangeEditorRounds() {
+    if (hasPendingScheduleRosterChanges()) {
+      showStatus('Simpan dulu perubahan jumlah tim, lalu buka kembali pengaturan untuk merapikan jadwal baru.');
+      return;
+    }
+    const invalidRound = $$('[data-match-round-group]', teamForm).find((input) => {
+      const round = Number(input.value);
+      return !Number.isInteger(round) || round < 1 || round > BT.data.MAX_ROUNDS;
+    });
+    if (invalidRound) {
+      invalidRound.setCustomValidity(`Masukkan ronde 1 sampai ${BT.data.MAX_ROUNDS}.`);
+      invalidRound.reportValidity();
+      invalidRound.focus();
+      return;
+    }
+
+    const result = BT.data.autoAssignRounds(TOURNAMENT, roundAssignmentsFromEditor(), playerNamesFromEditor());
+    if (result.conflicts.length) {
+      renderRoundConflictStatus();
+      showStatus('Ada pemain yang tercatat dua kali dalam satu partai. Periksa nama pemain sebelum merapikan ronde.');
+      return;
+    }
+
+    result.changes.forEach(({ group, match, from, to }) => {
+      const input = $$('[data-match-round-group]', teamForm).find((item) =>
+        item.dataset.matchRoundGroup === group.id && item.dataset.matchPair === match.pairKey);
+      if (input) input.value = String(to);
+    });
+    renderRoundConflictStatus();
+    const target = $('#team-round-status');
+    if (!result.changes.length) {
+      target.insertAdjacentHTML('beforeend', '<p class="round-auto-summary">Jadwal sudah rapi; tidak ada ronde yang perlu diubah.</p>');
+      return;
+    }
+    const changeList = result.changes.map(({ group, match, from, to }) => {
+      const home = group.teamById[match.homeId], away = group.teamById[match.awayId];
+      return `<li>${esc(group.name)} · Partai ${match.number}: ${esc(home.code)} vs ${esc(away.code)} · Ronde ${from} → ${to}</li>`;
+    }).join('');
+    target.insertAdjacentHTML('beforeend', `<div class="round-auto-summary"><strong>${result.changes.length} partai dipindahkan.</strong><p>Usulan ronde otomatis diterapkan pada formulir dan belum tersimpan.</p><ul>${changeList}</ul></div>`);
+  }
+
   function renderTeamEditor() {
     $('#team-editor-list').innerHTML = TOURNAMENT.groups.map((group) => `
       <fieldset class="team-editor-group">
@@ -86,7 +179,16 @@
             </label>
             <button type="button" class="btn btn-secondary btn-small" data-remove-team="${esc(team.id)}" aria-label="Hapus tim ${esc(team.name)}">Hapus</button>
           </div>`).join('')}
+        <details class="team-editor-rounds">
+          <summary>Atur ronde pertandingan (${group.matches.length} partai)</summary>
+          <p class="round-editor-hint">Gunakan ronde berbeda jika pemain yang sama terdaftar di beberapa tim. Maksimal ${BT.data.MAX_ROUNDS} ronde.</p>
+          <div class="team-round-list">${group.matches.map((match) => {
+            const home = group.teamById[match.homeId], away = group.teamById[match.awayId];
+            return `<label class="team-round-row"><span class="team-round-match">Partai ${match.number} · ${esc(home.code)} vs ${esc(away.code)}</span><span>Ronde</span><input class="team-editor-input team-round-input" type="number" min="1" max="${BT.data.MAX_ROUNDS}" step="1" required data-match-round-group="${esc(group.id)}" data-match-pair="${esc(match.pairKey)}" value="${match.round}" aria-label="Ronde partai ${match.number} ${esc(home.name)} melawan ${esc(away.name)}"></label>`;
+          }).join('')}</div>
+        </details>
       </fieldset>`).join('');
+    renderRoundConflictStatus();
   }
 
   // ---------- Ringkasan ----------
@@ -665,9 +767,15 @@
     else teamDialog.removeAttribute('open');
   });
 
+  teamForm.addEventListener('input', (e) => {
+    if (e.target.matches('[data-match-round-group], [data-team-field="player-0"], [data-team-field="player-1"]')) renderRoundConflictStatus();
+  });
+
   teamForm.addEventListener('click', (e) => {
+    const autoRounds = e.target.closest('[data-auto-rounds]');
     const add = e.target.closest('[data-add-team]');
     const remove = e.target.closest('[data-remove-team]');
+    if (autoRounds) { autoArrangeEditorRounds(); return; }
     if (add) {
       const group = BT.data.getGroup(add.dataset.addTeam);
       const fieldset = add.closest('fieldset');
@@ -696,6 +804,7 @@
       const removed = slots.querySelector('option:last-child'); if (+slots.value > +removed.value) slots.value = removed.value;
       removed.remove();
     }
+    if (add || remove) renderRoundConflictStatus();
   });
 
   teamForm.addEventListener('submit', (e) => {
@@ -704,7 +813,13 @@
     let firstInvalid = null;
     TOURNAMENT.groups.forEach((group) => {
       const fieldset = $(`[data-qualifying-slots="${group.id}"]`, teamForm).closest('fieldset');
-      updates[group.id] = { qualifyingSlots: +$(`[data-qualifying-slots="${group.id}"]`, teamForm).value, teams: [] };
+      updates[group.id] = { qualifyingSlots: +$(`[data-qualifying-slots="${group.id}"]`, teamForm).value, teams: [], roundAssignments: {} };
+      $$(`[data-match-round-group="${group.id}"]`, fieldset).forEach((input) => {
+        const round = Number(input.value);
+        input.setCustomValidity(Number.isInteger(round) && round >= 1 && round <= BT.data.MAX_ROUNDS ? '' : `Masukkan ronde 1 sampai ${BT.data.MAX_ROUNDS}.`);
+        if (!input.checkValidity() && !firstInvalid) firstInvalid = input;
+        if (input.checkValidity()) updates[group.id].roundAssignments[input.dataset.matchPair] = round;
+      });
       $$('.team-editor-row', fieldset).forEach((row, index) => {
         const id = row.dataset.teamId;
         const inputsForTeam = $$(`[data-team="${id}"]`, row);
@@ -719,19 +834,36 @@
       });
     });
     if (firstInvalid) { firstInvalid.reportValidity(); firstInvalid.focus(); return; }
-    const priorGroups = TOURNAMENT.groups.map((g) => ({ id: g.id, teams: g.teams, qualifyingSlots: g.qualifyingSlots }));
+    const roundConflicts = BT.data.getRoundConflicts(TOURNAMENT, roundAssignmentsFromEditor(), playerNamesFromEditor());
+    if (roundConflicts.length) {
+      renderRoundConflictStatus();
+      const firstConflict = roundConflicts[0];
+      showStatus(`Simpan dibatalkan: ${firstConflict.playerName} masih bermain di dua partai pada ronde ${firstConflict.round}. Ubah salah satu rondenya.`);
+      const conflictMatchIds = new Set(firstConflict.matches.map((entry) => entry.match.id));
+      const roundInput = $$('[data-match-round-group]', teamForm).find((input) => {
+        const group = BT.data.getGroup(input.dataset.matchRoundGroup);
+        const match = group && group.matches.find((item) => item.pairKey === input.dataset.matchPair);
+        return match && conflictMatchIds.has(match.id);
+      });
+      if (roundInput) { roundInput.focus(); roundInput.scrollIntoView({ block: 'center' }); }
+      return;
+    }
+    const priorGroups = TOURNAMENT.groups.map((g) => ({ id: g.id, teams: g.teams, qualifyingSlots: g.qualifyingSlots, roundAssignments: g.roundAssignments }));
     const validGroups = updates;
-    const applied = TOURNAMENT.groups.every((group) => BT.data.setTeams(group.id, validGroups[group.id].teams, validGroups[group.id].qualifyingSlots));
-    const storedGroups = Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, { teams: g.teams, qualifyingSlots: g.qualifyingSlots }]));
+    const applied = TOURNAMENT.groups.every((group) => BT.data.setTeams(group.id, validGroups[group.id].teams, validGroups[group.id].qualifyingSlots, validGroups[group.id].roundAssignments));
+    const storedGroups = Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, { teams: g.teams, qualifyingSlots: g.qualifyingSlots, roundAssignments: g.roundAssignments }]));
     if (!applied || !BT.storage.saveTeams(storedGroups)) {
-      priorGroups.forEach((g) => BT.data.setTeams(g.id, g.teams, g.qualifyingSlots));
+      priorGroups.forEach((g) => BT.data.setTeams(g.id, g.teams, g.qualifyingSlots, g.roundAssignments));
       showStatus('Pengaturan grup gagal disimpan. Periksa penyimpanan lokal browser.');
       return;
     }
     if (typeof teamDialog.close === 'function') teamDialog.close();
     else teamDialog.removeAttribute('open');
     render();
-    showStatus('Pengaturan grup disimpan. Jadwal, klasemen, dan bagan semifinal sudah diperbarui.');
+    const remainingConflicts = BT.data.getRoundConflicts(TOURNAMENT);
+    showStatus(remainingConflicts.length
+      ? `Pengaturan tersimpan, tetapi masih ada ${remainingConflicts.length} bentrok ronde. Atur ronde untuk memisahkan jadwal pemain.`
+      : 'Pengaturan grup disimpan. Jadwal, klasemen, dan bagan semifinal sudah diperbarui tanpa bentrok ronde.');
   });
 
   function readRawGames() {
