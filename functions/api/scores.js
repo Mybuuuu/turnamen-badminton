@@ -1,5 +1,5 @@
 const RULE_ID = 'bwf-15x3';
-const MATCH_ID = /^[AB]-R[1-5]-M[1-3]$/;
+const MATCH_ID = /^[AB]-(?:R[1-5]-M[1-3]|P-[A-Za-z0-9_-]{1,160})$/;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -63,7 +63,7 @@ export async function onRequestPost({ request, env }) {
   if (body.action !== 'initialize' || !body.results || typeof body.results !== 'object' || Array.isArray(body.results)) {
     return json({ error: 'Tindakan tidak dikenal.' }, 400);
   }
-  const entries = Object.entries(body.results).slice(0, 30);
+  const entries = Object.entries(body.results).slice(0, 240);
   const statements = [];
   for (const [matchId, entry] of entries) {
     const clean = cleanEntry(matchId, entry);

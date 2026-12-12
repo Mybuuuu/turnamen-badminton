@@ -138,7 +138,12 @@
     else if (leaders.length > 1) finalist = { status: 'tie', rows: leaders };
     else finalist = { status: complete ? 'champion' : 'leader', rows: leaders, row: leaders[0] };
 
-    return { group, rows: ordered, played, total, complete, finalist };
+    const qualifyingSlots = Math.min(group.qualifyingSlots || 1, ordered.length);
+    const qualifiers = ordered.filter((r) => r.rank <= qualifyingSlots);
+    const qualificationTie = qualifiers.length !== qualifyingSlots;
+    return { group, rows: ordered, played, total, complete, finalist, qualifyingSlots,
+      qualifiers: { rows: qualifiers, slots: qualifyingSlots,
+        status: played === 0 ? 'none' : qualificationTie ? 'tie' : complete ? 'confirmed' : 'provisional' } };
   }
 
   function computeAll(tournament, results) {

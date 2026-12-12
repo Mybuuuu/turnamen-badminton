@@ -8,14 +8,20 @@
   const { TOURNAMENT } = BT.data;
   const { validateMatch, checkGameScore, parseScoreInput, summarizeGames } = BT.scoring;
 
-  const loaded = BT.storage.loadResults();
   const savedTeams = BT.storage.loadTeams();
-  TOURNAMENT.groups.forEach((group) => group.teams.forEach((team) => {
-    const saved = savedTeams[team.id];
-    if (!saved) return;
-    team.players = saved.players.slice();
-    team.name = saved.name || team.players.join(' & ');
-  }));
+  TOURNAMENT.groups.forEach((group) => {
+    const savedGroup = savedTeams && savedTeams[group.id];
+    if (savedGroup && Array.isArray(savedGroup.teams) && savedGroup.teams.length >= 2) {
+      BT.data.setTeams(group.id, savedGroup.teams, savedGroup.qualifyingSlots);
+    } else if (savedTeams && savedTeams.teams) {
+      // Migrasi nama tim versi penyimpanan lama.
+      group.teams.forEach((team) => {
+        const saved = savedTeams.teams[team.id];
+        if (saved) { team.players = saved.players.slice(); team.name = saved.name || team.players.join(' & '); }
+      });
+    }
+  });
+  const loaded = BT.storage.loadResults();
   const MAIN_TABS = ['input', 'klasemen', 'playoff'];
   const state = {
     results: loaded.results, // hasil sah 15×3 — dihitung di klasemen
@@ -59,7 +65,13 @@
   function renderTeamEditor() {
     $('#team-editor-list').innerHTML = TOURNAMENT.groups.map((group) => `
       <fieldset class="team-editor-group">
-        <legend>${esc(group.name)}</legend>
+        <legend>${esc(group.name)} · ${group.teams.length} tim</legend>
+        <div class="team-editor-controls">
+          <label>Slot lolos ke semifinal
+            <select class="team-editor-input" data-qualifying-slots="${esc(group.id)}">${group.teams.map((_, i) => `<option value="${i + 1}" ${group.qualifyingSlots === i + 1 ? 'selected' : ''}>${i + 1} tim</option>`).join('')}</select>
+          </label>
+          <button type="button" class="btn btn-secondary btn-small" data-add-team="${esc(group.id)}">Tambah tim</button>
+        </div>
         ${group.teams.map((team) => `
           <div class="team-editor-row" data-team-id="${esc(team.id)}">
             <div class="team-editor-code">${esc(team.code)}</div>
@@ -72,6 +84,7 @@
             <label>Pemain 2
               <input class="team-editor-input" name="player-2-${esc(team.id)}" data-team-field="player-1" data-team="${esc(team.id)}" maxlength="32" required value="${esc(team.players[1])}">
             </label>
+            <button type="button" class="btn btn-secondary btn-small" data-remove-team="${esc(team.id)}" aria-label="Hapus tim ${esc(team.name)}">Hapus</button>
           </div>`).join('')}
       </fieldset>`).join('');
   }
@@ -150,58 +163,16 @@
 
   function playoffBracketHtml() {
     const bracket = BT.insights.buildPlayoffBracket(state.computed);
-    const directConflict = bracket.conflict.severity === 'direct';
-
-    const joinSvg = `
-      <svg class="bracket-svg bracket-svg-join" viewBox="0 0 44 100" preserveAspectRatio="none" role="img" aria-labelledby="bracket-join-title bracket-join-desc">
-        <title id="bracket-join-title">Garis bagan Playoff Final</title>
-        <desc id="bracket-join-desc">Menghubungkan Juara Grup A dan Juara Grup B menuju pertandingan Final BO3.</desc>
-        <path d="M 0 24 H 22 V 76 H 0 M 22 50 H 44" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
-      </svg>`;
-
-    const outSvg = `
-      <svg class="bracket-svg bracket-svg-out" viewBox="0 0 36 100" preserveAspectRatio="none" role="img" aria-labelledby="bracket-out-title">
-        <title id="bracket-out-title">Garis menuju Juara Turnamen</title>
-        <path d="M 0 50 H 36" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
-      </svg>`;
-
-    const matchupLine = !directConflict && bracket.slotA.row && bracket.slotB.row
-      ? `<p class="bracket-matchup">${esc(bracket.slotA.row.team.code)} ${esc(bracket.slotA.row.team.name)} <span class="bracket-vs">vs</span> ${esc(bracket.slotB.row.team.code)} ${esc(bracket.slotB.row.team.name)}</p>`
-      : '';
-
-    return `
-      ${conflictAlertHtml(bracket.conflict)}
-      <div class="bracket-board">
-        <div class="bracket-slots">
-          ${bracketSlotHtml(bracket.slotA, directConflict)}
-          ${bracketSlotHtml(bracket.slotB, directConflict)}
-        </div>
-        <div class="bracket-connector">${joinSvg}</div>
-        <div class="bracket-mobile-arrow" aria-hidden="true">↓</div>
-        <article class="bracket-card bracket-match tone-${esc(bracket.matchTone)}">
-          <div class="bracket-card-head">
-            <span class="bracket-origin">${esc(bracket.format)}</span>
-          </div>
-          ${matchupLine}
-          <p class="bracket-match-status">${esc(bracket.matchStatus)}</p>
-        </article>
-        <div class="bracket-connector bracket-connector-out">${outSvg}</div>
-        <div class="bracket-mobile-arrow" aria-hidden="true">↓</div>
-        <article class="bracket-card bracket-champion">
-          <div class="bracket-card-head">
-            <span class="bracket-origin bracket-champion-origin">
-              <svg class="inline-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M11.7994 12.1504C12.0264 11.9801 12.3306 11.9525 12.5845 12.0791C12.8386 12.2061 12.9996 12.4659 12.9996 12.75V18.25C12.9996 18.6642 12.6638 19 12.2496 19C11.8356 18.9997 11.4996 18.6641 11.4996 18.25V14.249L10.6998 14.8496C10.3685 15.0978 9.89848 15.0312 9.64997 14.7002C9.4018 14.369 9.46862 13.899 9.79938 13.6504L11.7994 12.1504Z"/>
-                <path fill-rule="evenodd" clip-rule="evenodd" d="M7.6695 3C8.29732 3.0001 8.87747 3.33678 9.18903 3.88184L11.5494 8.01465C11.6983 8.00582 11.8484 8.00001 11.9996 8C12.1502 8 12.3003 8.00491 12.4488 8.01367L14.8111 3.88184C15.1227 3.33661 15.7027 3 16.3306 3H21.2769C22.6205 3.00008 23.463 4.45157 22.7965 5.61816L18.8697 12.4902C19.274 13.4117 19.4996 14.4293 19.4996 15.5C19.4996 19.6421 16.1417 23 11.9996 23C7.85766 22.9997 4.49958 19.642 4.49958 15.5C4.49958 14.4294 4.72527 13.4116 5.12946 12.4902L1.20368 5.61816C0.537315 4.45169 1.37987 3.00034 2.72321 3H7.6695ZM11.9996 9.5C8.68609 9.50026 5.99958 12.1865 5.99958 15.5C5.99958 18.8135 8.68609 21.4997 11.9996 21.5C15.3133 21.5 17.9996 18.8137 17.9996 15.5C17.9996 12.1863 15.3133 9.5 11.9996 9.5ZM2.72321 4.5C2.53165 4.50034 2.41061 4.70755 2.50544 4.87402L6.00251 10.9951C6.97892 9.69725 8.36759 8.72803 9.97321 8.27832L7.8863 4.62598C7.8418 4.54828 7.75904 4.5001 7.6695 4.5H2.72321ZM16.3306 4.5C16.241 4.5 16.1584 4.54821 16.1138 4.62598L14.0259 8.27832C15.6313 8.72774 17.0191 9.69681 17.9957 10.9941L21.4937 4.87402C21.5889 4.7074 21.4688 4.50008 21.2769 4.5H16.3306Z"/>
-              </svg>
-              <span>Juara Turnamen</span>
-            </span>
-          </div>
-          <p class="bracket-champion-status">${esc(bracket.championNote)}</p>
-        </article>
-      </div>`;
+    const candidateList = (group) => group.status === 'none' ? '<p class="bracket-empty">Belum ada hasil grup.</p>' : group.rows.map((r) => `<div class="bracket-team">${teamHtml(r.team)}<p class="bracket-stats">Posisi ${r.rank} · ${r.points} poin</p></div>`).join('');
+    const groupCard = (group) => `<article class="bracket-card bracket-slot ${group.status === 'confirmed' ? 'is-confirmed' : group.status === 'tie' ? 'is-tie' : group.status === 'none' ? 'is-empty' : 'is-provisional'}"><div class="bracket-card-head"><span class="bracket-origin">${esc(group.group.name)}</span><span class="bracket-progress">${group.played}/${group.total} selesai</span></div><div class="bracket-badges"><span class="badge ${group.status === 'confirmed' ? 'badge-leader' : group.status === 'tie' ? 'badge-tie' : group.status === 'none' ? 'badge-muted' : 'badge-provisional'}">${group.slots} slot semifinal · ${group.status === 'confirmed' ? 'ditetapkan' : group.status === 'tie' ? 'seri di batas lolos' : group.status === 'none' ? 'menunggu hasil' : 'sementara'}</span></div>${candidateList(group)}</article>`;
+    const semiCard = (game) => {
+      const side = (row) => row ? `${esc(row.team.code)} ${esc(row.team.name)}` : 'Menunggu hasil grup';
+      const conflict = game.conflict.severity === 'direct' ? '<p class="bracket-match-status">Konflik pemain: perlu keputusan panitia.</p>' : '';
+      return `<article class="bracket-card bracket-match tone-${game.left && game.right ? 'ready' : 'waiting'}"><div class="bracket-card-head"><span class="bracket-origin">${game.label} · BO3</span></div><p class="bracket-matchup">${side(game.left)} <span class="bracket-vs">vs</span> ${side(game.right)}</p>${conflict}</article>`;
+    };
+    const conflicts = bracket.games.map((g) => g.conflict).filter((c) => c.severity !== 'none');
+    return `<div class="bracket-board"><div class="bracket-slots">${groupCard(bracket.groupA)}${groupCard(bracket.groupB)}</div>${conflicts.map(conflictAlertHtml).join('')}<p class="bracket-match-status">${esc(bracket.playoffStatus)}</p><div class="bracket-slots">${bracket.games.map(semiCard).join('')}</div><article class="bracket-card bracket-champion"><div class="bracket-card-head"><span class="bracket-origin">Final · BO3</span></div><p class="bracket-champion-status">${esc(bracket.championNote)}</p></article></div>`;
   }
-
   // ---------- Insight Klasemen ----------
   function insightLeaderHtml(insight) {
     const l = insight.leader;
@@ -620,7 +591,11 @@
           body: JSON.stringify({ action: 'initialize', results: state.results }),
         });
       }
-      const remoteResults = snapshot.results || {};
+      const remoteResults = {};
+      Object.keys(snapshot.results || {}).forEach((matchId) => {
+        const id = BT.data.findMatch(matchId) ? matchId : (BT.data.legacyMatchId(matchId) || matchId);
+        if (BT.data.findMatch(id)) remoteResults[id] = snapshot.results[matchId];
+      });
       const merged = Object.assign({}, remoteResults);
       pendingRemoteMatches.forEach((entry, matchId) => {
         if (entry) merged[matchId] = entry;
@@ -690,36 +665,73 @@
     else teamDialog.removeAttribute('open');
   });
 
+  teamForm.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-add-team]');
+    const remove = e.target.closest('[data-remove-team]');
+    if (add) {
+      const group = BT.data.getGroup(add.dataset.addTeam);
+      const fieldset = add.closest('fieldset');
+      const currentCount = fieldset.querySelectorAll('.team-editor-row').length;
+      if (currentCount >= 16) { showStatus('Maksimal 16 tim per grup.'); return; }
+      let n = 1;
+      while ($$('.team-editor-code', fieldset).some((el) => el.textContent.trim() === `${group.id}${n}`)) n++;
+      const id = `${group.id}-N${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const row = document.createElement('div');
+      row.className = 'team-editor-row'; row.dataset.teamId = id;
+      row.innerHTML = `<div class="team-editor-code">${group.id}${n}</div>
+        <label>Nama tim <span>(opsional)</span><input class="team-editor-input" data-team-field="name" data-team="${id}" maxlength="48" placeholder="Nama tim"></label>
+        <label>Pemain 1<input class="team-editor-input" data-team-field="player-0" data-team="${id}" maxlength="32" required></label>
+        <label>Pemain 2<input class="team-editor-input" data-team-field="player-1" data-team="${id}" maxlength="32" required></label>
+        <button type="button" class="btn btn-secondary btn-small" data-remove-team="${id}">Hapus</button>`;
+      fieldset.appendChild(row);
+      const slots = $(`[data-qualifying-slots="${group.id}"]`);
+      const option = document.createElement('option'); option.value = String(currentCount + 1); option.textContent = `${option.value} tim`; slots.appendChild(option);
+    }
+    if (remove) {
+      const row = remove.closest('.team-editor-row');
+      const fieldset = remove.closest('fieldset');
+      if (fieldset.querySelectorAll('.team-editor-row').length <= 2) { showStatus('Setiap grup harus memiliki sedikitnya 2 tim.'); return; }
+      row.remove();
+      const slots = fieldset.querySelector('[data-qualifying-slots]');
+      const removed = slots.querySelector('option:last-child'); if (+slots.value > +removed.value) slots.value = removed.value;
+      removed.remove();
+    }
+  });
+
   teamForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const updates = {};
     let firstInvalid = null;
-    TOURNAMENT.groups.forEach((group) => group.teams.forEach((team) => {
-      const row = $(`[data-team-id="${team.id}"]`, teamForm);
-      const inputsForTeam = $$(`[data-team="${team.id}"]`, row);
-      const nameInput = inputsForTeam.find((input) => input.dataset.teamField === 'name');
-      const playerInputs = [0, 1].map((i) => inputsForTeam.find((input) => input.dataset.teamField === `player-${i}`));
-      playerInputs.forEach((input) => {
-        input.setCustomValidity(input.value.trim() ? '' : 'Nama pemain wajib diisi.');
-        if (!input.checkValidity() && !firstInvalid) firstInvalid = input;
+    TOURNAMENT.groups.forEach((group) => {
+      const fieldset = $(`[data-qualifying-slots="${group.id}"]`, teamForm).closest('fieldset');
+      updates[group.id] = { qualifyingSlots: +$(`[data-qualifying-slots="${group.id}"]`, teamForm).value, teams: [] };
+      $$('.team-editor-row', fieldset).forEach((row, index) => {
+        const id = row.dataset.teamId;
+        const inputsForTeam = $$(`[data-team="${id}"]`, row);
+        const nameInput = inputsForTeam.find((input) => input.dataset.teamField === 'name');
+        const playerInputs = [0, 1].map((i) => inputsForTeam.find((input) => input.dataset.teamField === `player-${i}`));
+        playerInputs.forEach((input) => {
+          input.setCustomValidity(input.value.trim() ? '' : 'Nama pemain wajib diisi.');
+          if (!input.checkValidity() && !firstInvalid) firstInvalid = input;
+        });
+        const players = playerInputs.map((input) => input.value.trim());
+        updates[group.id].teams.push({ id, code: $('.team-editor-code', row).textContent.trim(), name: nameInput.value.trim() || players.join(' & '), players, groupId: group.id, seed: index + 1 });
       });
-      const players = playerInputs.map((input) => input.value.trim());
-      updates[team.id] = { name: nameInput.value.trim(), players };
-    }));
+    });
     if (firstInvalid) { firstInvalid.reportValidity(); firstInvalid.focus(); return; }
-    if (!BT.storage.saveTeams(updates)) {
-      showStatus('Nama tim gagal disimpan. Periksa penyimpanan lokal browser.');
+    const priorGroups = TOURNAMENT.groups.map((g) => ({ id: g.id, teams: g.teams, qualifyingSlots: g.qualifyingSlots }));
+    const validGroups = updates;
+    const applied = TOURNAMENT.groups.every((group) => BT.data.setTeams(group.id, validGroups[group.id].teams, validGroups[group.id].qualifyingSlots));
+    const storedGroups = Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, { teams: g.teams, qualifyingSlots: g.qualifyingSlots }]));
+    if (!applied || !BT.storage.saveTeams(storedGroups)) {
+      priorGroups.forEach((g) => BT.data.setTeams(g.id, g.teams, g.qualifyingSlots));
+      showStatus('Pengaturan grup gagal disimpan. Periksa penyimpanan lokal browser.');
       return;
     }
-    Object.keys(updates).forEach((id) => {
-      const team = BT.data.getTeam(id);
-      team.players = updates[id].players;
-      team.name = updates[id].name || team.players.join(' & ');
-    });
     if (typeof teamDialog.close === 'function') teamDialog.close();
     else teamDialog.removeAttribute('open');
     render();
-    showStatus('Nama tim dan pemain berhasil diperbarui. Skor pertandingan tetap tersimpan.');
+    showStatus('Pengaturan grup disimpan. Jadwal, klasemen, dan bagan semifinal sudah diperbarui.');
   });
 
   function readRawGames() {

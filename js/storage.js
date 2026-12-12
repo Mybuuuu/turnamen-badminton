@@ -67,12 +67,14 @@
     const out = { results: {}, legacy: {}, unknown: {} };
     Object.keys(saved).forEach((matchId) => {
       const entry = saved[matchId];
-      if (!BT.data.findMatch(matchId)) { out.unknown[matchId] = entry; return; }
+      let currentId = matchId;
+      if (!BT.data.findMatch(currentId)) currentId = BT.data.legacyMatchId(matchId) || matchId;
+      if (!BT.data.findMatch(currentId)) { out.unknown[matchId] = entry; return; }
       const current = entry && entry.scoring === BT.scoring.RULES.id && BT.scoring.isValidGames(entry.games);
       if (current) {
-        out.results[matchId] = { games: entry.games, scoring: entry.scoring, updatedAt: entry.updatedAt || null };
+        out.results[currentId] = { games: entry.games, scoring: entry.scoring, updatedAt: entry.updatedAt || null };
       } else {
-        out.legacy[matchId] = Object.assign({}, entry, { review: describeLegacy(entry) });
+        out.legacy[currentId] = Object.assign({}, entry, { review: describeLegacy(entry) });
       }
     });
     return out;
@@ -119,37 +121,28 @@
     if (!store) return {};
     try {
       const parsed = JSON.parse(store.getItem(TEAM_STORAGE_KEY) || '{}');
-      const saved = parsed && parsed.teams && typeof parsed.teams === 'object' ? parsed.teams : {};
-      const valid = {};
-      Object.keys(saved).forEach((id) => {
-        if (!BT.data.getTeam(id)) return;
-        const item = saved[id];
-        if (!item || !Array.isArray(item.players) || item.players.length !== 2) return;
-        const players = item.players.map((name) => String(name).trim());
-        const name = String(item.name || '').trim();
-        if (players.some((player) => !player || player.length > 32) || name.length > 48) return;
-        valid[id] = { name, players };
-      });
-      return valid;
+      return parsed && parsed.groups && typeof parsed.groups === 'object' ? parsed.groups : parsed;
     } catch (e) {
       return {};
     }
   }
 
-  function saveTeams(teams) {
+  function saveTeams(groups) {
     if (!store) return false;
     const clean = {};
-    Object.keys(teams || {}).forEach((id) => {
-      if (!BT.data.getTeam(id)) return;
-      const item = teams[id];
-      if (!item || !Array.isArray(item.players) || item.players.length !== 2) return;
-      const players = item.players.map((name) => String(name).trim());
-      const name = String(item.name || '').trim();
-      if (players.some((player) => !player || player.length > 32) || name.length > 48) return;
-      clean[id] = { name, players };
+    Object.keys(groups || {}).forEach((groupId) => {
+      const group = groups[groupId];
+      if (!group || !Array.isArray(group.teams) || group.teams.length < 2 || group.teams.length > 16) return;
+      clean[groupId] = {
+        qualifyingSlots: Number(group.qualifyingSlots),
+        teams: group.teams.map((team) => ({
+          id: String(team.id), code: String(team.code || team.id), name: String(team.name).trim(), players: team.players.map((p) => String(p).trim()),
+        })),
+      };
+      if (clean[groupId].teams.some((t) => !t.id || !t.name || t.name.length > 48 || t.players.length !== 2 || t.players.some((p) => !p || p.length > 32))) delete clean[groupId];
     });
     try {
-      store.setItem(TEAM_STORAGE_KEY, JSON.stringify({ version: 1, teams: clean }));
+      store.setItem(TEAM_STORAGE_KEY, JSON.stringify({ version: 2, groups: clean }));
       return true;
     } catch (e) {
       return false;

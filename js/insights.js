@@ -182,49 +182,32 @@
   }
 
   function buildPlayoffBracket(standings) {
-    const slotA = buildFinalSlot(standings[0]);
-    const slotB = buildFinalSlot(standings[1]);
-    const conflict = detectPlayerConflict(slotA, slotB);
-
-    let matchStatus;
-    let matchTone; // 'waiting' | 'provisional' | 'ready' | 'tie' | 'conflict'
-    if (conflict.severity === 'direct') {
-      matchStatus = 'Perlu keputusan panitia (konflik pemain)';
-      matchTone = 'conflict';
-    } else if (slotA.status === 'tie' || slotB.status === 'tie') {
-      matchStatus = 'Menunggu keputusan panitia';
-      matchTone = 'tie';
-    } else if (slotA.status === 'empty' || slotB.status === 'empty') {
-      matchStatus = 'Menunggu hasil fase grup';
-      matchTone = 'waiting';
-    } else if (slotA.status === 'confirmed' && slotB.status === 'confirmed') {
-      matchStatus = 'Finalis ditetapkan';
-      matchTone = 'ready';
-    } else {
-      matchStatus = 'Sementara — fase grup berjalan';
-      matchTone = 'provisional';
-    }
-
-    let championNote;
-    if (conflict.severity === 'direct') {
-      championNote = 'Menunggu penetapan finalis oleh panitia.';
-    } else if (slotA.status === 'tie' || slotB.status === 'tie') {
-      championNote = 'Menunggu keputusan panitia.';
-    } else if (slotA.status === 'confirmed' && slotB.status === 'confirmed') {
-      championNote = 'Menunggu hasil Final BO3.';
-    } else {
-      championNote = 'Menunggu hasil grup & final.';
-    }
-
-    return {
-      slotA,
-      slotB,
-      conflict,
-      format: 'Final BO3',
-      matchStatus,
-      matchTone,
-      championNote,
+    const [a, b] = standings;
+    const toCandidates = (standing) => ({ group: standing.group, played: standing.played,
+      total: standing.total, slots: standing.qualifiers.slots, status: standing.qualifiers.status,
+      rows: standing.qualifiers.rows });
+    const groupA = toCandidates(a), groupB = toCandidates(b);
+    const ranked = (standing, rank) => {
+      if (standing.qualifiers.status === 'none') return null;
+      const rows = standing.rows.filter((r) => r.rank === rank);
+      return rows.length === 1 && standing.qualifiers.rows.includes(rows[0]) ? rows[0] : null;
     };
+    const games = [
+      { id: 'SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 3) },
+      { id: 'SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(b, 2) },
+    ].map((game) => {
+      const conflict = game.left && game.right
+        ? detectPlayerConflict({ rows: [game.left] }, { rows: [game.right] })
+        : { severity: 'none', conflicts: [] };
+      return Object.assign(game, { conflict });
+    });
+    const statuses = [groupA.status, groupB.status];
+    const playoffStatus = games.some((g) => g.conflict.severity === 'direct') ? 'Perlu keputusan panitia (konflik pemain)'
+      : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
+        : statuses.includes('none') ? 'Menunggu hasil fase grup'
+          : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan' : 'Peserta semifinal ditetapkan';
+    return { groupA, groupB, games, format: 'Semifinal & Final · BO3', playoffStatus,
+      championNote: 'Pemenang kedua semifinal bertemu di final.' };
   }
 
   BT.insights = {
