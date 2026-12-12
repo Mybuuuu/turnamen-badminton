@@ -302,7 +302,7 @@
     $('#main-panel-playoff').innerHTML = `
       <div class="playoff-header">
         <h2 class="section-title">Playoff Final</h2>
-        <p class="section-note">Juara Grup A melawan Juara Grup B (BO3). Input skor final belum tersedia.</p>
+        <p class="section-note">Juara Grup A dan tiga tim terbaik Grup B bertemu di semifinal BO3; pemenangnya lanjut ke final.</p>
       </div>
       ${playoffBracketHtml()}`;
   }
