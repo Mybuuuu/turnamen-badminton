@@ -1,0 +1,235 @@
+/*
+ * Pengolahan data untuk "Insight Klasemen" dan bracket "Playoff Final".
+ * Seluruh angka dan status berasal langsung dari hasil BT.standings.computeAll
+ * (sumber data tunggal — tidak pernah menghitung ulang klasemen dengan aturan berbeda).
+ */
+(function (root) {
+  'use strict';
+  const BT = (root.BT = root.BT || {});
+
+  function tieBreakReason(leader, challenger) {
+    if (leader.gameDiff > challenger.gameDiff) return 'selisih gim';
+    if (leader.pointDiff > challenger.pointDiff) return 'selisih poin reli';
+    return 'hasil pertandingan langsung';
+  }
+
+  function buildPointGap(standing) {
+    if (standing.played === 0) {
+      return { status: 'empty', text: 'Belum tersedia (belum ada pertandingan selesai).' };
+    }
+    if (standing.finalist.status === 'tie') {
+      return {
+        status: 'tie',
+        text: 'Belum dapat ditentukan karena posisi pertama seri.',
+      };
+    }
+
+    const leader = standing.finalist.row;
+    const nextTeams = standing.rows.filter((r) => r.rank === leader.rank + 1);
+    if (!nextTeams.length) {
+      return { status: 'empty', text: 'Belum tersedia.' };
+    }
+
+    // Semua tim pada peringkat yang sama selalu memiliki jumlah poin yang sama.
+    const gap = leader.points - nextTeams[0].points;
+    if (nextTeams.length === 1) {
+      const next = nextTeams[0];
+      const text = gap > 0
+        ? `Unggul ${gap} poin atas posisi 2 (${next.team.name}).`
+        : `Sama ${leader.points} poin dengan posisi 2 (${next.team.name}), unggul ${tieBreakReason(leader, next)}.`;
+      return { status: 'clear', gap, nextTeams, text };
+    }
+
+    const hasUnplayed = nextTeams.some((r) => r.status === 'unplayed');
+    const note = hasUnplayed
+      ? `${nextTeams.length} tim belum bertanding`
+      : `posisi 2 masih seri ${nextTeams.length} tim`;
+    const text = gap > 0
+      ? `Unggul ${gap} poin atas posisi 2 saat ini (${note}).`
+      : `Sama ${leader.points} poin dengan ${nextTeams.length} tim di posisi 2, unggul ${tieBreakReason(leader, nextTeams[0])}.`;
+    return { status: 'next_undetermined', gap, nextTeams, text };
+  }
+
+  function buildBestPointDiff(standing) {
+    if (standing.played === 0) {
+      return { status: 'empty', text: 'Belum tersedia (belum ada hasil pertandingan).' };
+    }
+    // Hanya perhitungkan tim yang sudah bertanding agar tim dengan 0–0 tidak dianggap tertinggi saat selisih maksimal = 0.
+    const playedRows = standing.rows.filter((r) => r.played > 0);
+    const maxDiff = Math.max(...playedRows.map((r) => r.pointDiff));
+    const bestRows = playedRows.filter((r) => r.pointDiff === maxDiff);
+    return { status: 'ready', maxDiff, rows: bestRows };
+  }
+
+  function buildLeaderSummary(standing) {
+    if (standing.played === 0) {
+      return {
+        status: 'empty',
+        text: 'Belum ada hasil pertandingan.',
+      };
+    }
+    if (standing.finalist.status === 'tie') {
+      return {
+        status: 'tie',
+        rows: standing.finalist.rows,
+        text: 'Seri — perlu keputusan panitia:',
+      };
+    }
+    return {
+      status: standing.finalist.status, // 'leader' | 'champion'
+      row: standing.finalist.row,
+    };
+  }
+
+  function buildGroupInsight(standing) {
+    const scaleMax = Math.max(...standing.rows.map((r) => r.points), 0);
+    const bars = standing.rows.map((row) => ({
+      row,
+      rankLabel: (row.status === 'tie' || row.status === 'unplayed') ? `${row.rank}=` : String(row.rank),
+      widthPct: scaleMax > 0 ? Math.round((row.points / scaleMax) * 100) : 0,
+      isLeader: row.rank === 1 && row.status !== 'tie' && row.status !== 'unplayed',
+      isTiedTop: row.rank === 1 && row.status === 'tie',
+    }));
+
+    return {
+      group: standing.group,
+      played: standing.played,
+      total: standing.total,
+      complete: standing.complete,
+      progressPct: standing.total > 0 ? Math.round((standing.played / standing.total) * 100) : 0,
+      progressText: `${standing.played} dari ${standing.total} pertandingan selesai`,
+      leader: buildLeaderSummary(standing),
+      pointGap: buildPointGap(standing),
+      bestPointDiff: buildBestPointDiff(standing),
+      bars,
+    };
+  }
+
+  // ---------- Playoff Final & Deteksi Konflik Pemain ----------
+  function buildFinalSlot(standing) {
+    const { group, played, total, finalist } = standing;
+    let status;
+    let badge;
+    if (finalist.status === 'none') {
+      status = 'empty';
+      badge = 'Belum ada hasil';
+    } else if (finalist.status === 'tie') {
+      status = 'tie';
+      badge = 'Seri — perlu keputusan panitia';
+    } else if (finalist.status === 'champion') {
+      status = 'confirmed';
+      badge = 'Juara grup · Finalis';
+    } else {
+      status = 'provisional';
+      badge = 'Calon finalis (sementara)';
+    }
+    return {
+      group,
+      played,
+      total,
+      status,
+      badge,
+      rows: finalist.rows,
+      row: finalist.row || null,
+    };
+  }
+
+  /**
+   * Memeriksa apakah terdapat nama pemain yang sama pada calon finalis Grup A dan Grup B
+   * (contoh: "Alex" di A2 Alex & Leo serta B5 Alex & Chyntia).
+   */
+  function detectPlayerConflict(slotA, slotB) {
+    if (!slotA.rows.length || !slotB.rows.length) {
+      return { severity: 'none', conflicts: [] };
+    }
+
+    const indexSide = (rows) => {
+      const map = {};
+      rows.forEach((r) => {
+        r.team.players.forEach((rawName) => {
+          const key = String(rawName).trim().toLowerCase();
+          if (!key) return;
+          if (!map[key]) map[key] = { displayName: String(rawName).trim(), teams: [] };
+          if (!map[key].teams.some((t) => t.id === r.team.id)) map[key].teams.push(r.team);
+        });
+      });
+      return map;
+    };
+
+    const mapA = indexSide(slotA.rows);
+    const mapB = indexSide(slotB.rows);
+    const conflicts = [];
+    Object.keys(mapA).forEach((key) => {
+      if (mapB[key]) {
+        conflicts.push({
+          playerName: mapA[key].displayName,
+          teamsA: mapA[key].teams,
+          teamsB: mapB[key].teams,
+        });
+      }
+    });
+
+    if (!conflicts.length) return { severity: 'none', conflicts: [] };
+
+    const bothSingle = slotA.rows.length === 1 && slotB.rows.length === 1;
+    const allHaveConflict = conflicts.some(
+      (c) => c.teamsA.length === slotA.rows.length && c.teamsB.length === slotB.rows.length
+    );
+    return {
+      severity: bothSingle || allHaveConflict ? 'direct' : 'potential',
+      conflicts,
+    };
+  }
+
+  function buildPlayoffBracket(standings) {
+    const slotA = buildFinalSlot(standings[0]);
+    const slotB = buildFinalSlot(standings[1]);
+    const conflict = detectPlayerConflict(slotA, slotB);
+
+    let matchStatus;
+    let matchTone; // 'waiting' | 'provisional' | 'ready' | 'tie' | 'conflict'
+    if (conflict.severity === 'direct') {
+      matchStatus = 'Perlu keputusan panitia (konflik pemain)';
+      matchTone = 'conflict';
+    } else if (slotA.status === 'tie' || slotB.status === 'tie') {
+      matchStatus = 'Menunggu keputusan panitia';
+      matchTone = 'tie';
+    } else if (slotA.status === 'empty' || slotB.status === 'empty') {
+      matchStatus = 'Menunggu hasil fase grup';
+      matchTone = 'waiting';
+    } else if (slotA.status === 'confirmed' && slotB.status === 'confirmed') {
+      matchStatus = 'Finalis ditetapkan';
+      matchTone = 'ready';
+    } else {
+      matchStatus = 'Sementara — fase grup berjalan';
+      matchTone = 'provisional';
+    }
+
+    let championNote;
+    if (conflict.severity === 'direct') {
+      championNote = 'Menunggu penetapan finalis oleh panitia.';
+    } else if (slotA.status === 'tie' || slotB.status === 'tie') {
+      championNote = 'Menunggu keputusan panitia.';
+    } else if (slotA.status === 'confirmed' && slotB.status === 'confirmed') {
+      championNote = 'Menunggu hasil Final BO3.';
+    } else {
+      championNote = 'Menunggu hasil grup & final.';
+    }
+
+    return {
+      slotA,
+      slotB,
+      conflict,
+      format: 'Final BO3',
+      matchStatus,
+      matchTone,
+      championNote,
+    };
+  }
+
+  BT.insights = {
+    buildGroupInsight,
+    buildPlayoffBracket,
+    detectPlayerConflict,
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
