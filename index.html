@@ -24,7 +24,10 @@
           <p class="subtitle" id="tournament-format"></p>
         </div>
       </div>
-      <button type="button" class="btn btn-danger-outline" id="reset-all">Reset semua hasil</button>
+      <div class="header-actions">
+        <button type="button" class="btn btn-secondary" id="edit-teams">Edit nama tim &amp; pemain</button>
+        <button type="button" class="btn btn-danger-outline" id="reset-all">Reset semua hasil</button>
+      </div>
     </div>
   </header>
 
@@ -120,6 +123,22 @@
         <span class="spacer"></span>
         <button type="button" class="btn btn-secondary" id="score-cancel">Batal</button>
         <button type="submit" class="btn btn-primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog pengaturan nama tim dan pemain -->
+  <dialog id="team-dialog" class="dialog team-dialog" aria-labelledby="team-title">
+    <form id="team-form">
+      <div class="dialog-header">
+        <h2 id="team-title">Nama tim &amp; pemain</h2>
+        <p class="dialog-meta">Perubahan nama tidak menghapus atau mengubah skor pertandingan.</p>
+      </div>
+      <div id="team-editor-list" class="team-editor-list"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-secondary" id="team-cancel">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan nama</button>
       </div>
     </form>
   </dialog>
