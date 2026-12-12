@@ -1,0 +1,274 @@
+/*
+ * Pengujian logika inti (tanpa browser):  node tests/run-tests.js
+ */
+'use strict';
+const path = require('path');
+
+// Mock localStorage sederhana agar storage.js dapat diuji di Node.
+const memStore = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+  setItem: (k, v) => { memStore.set(k, String(v)); },
+  removeItem: (k) => { memStore.delete(k); },
+};
+
+['data', 'scoring', 'standings', 'storage', 'insights'].forEach((f) => require(path.join(__dirname, '..', 'js', `${f}.js`)));
+const { TOURNAMENT, getGroup } = globalThis.BT.data;
+const { RULES, checkGameScore, validateMatch } = globalThis.BT.scoring;
+const { computeGroupStandings, computeAll } = globalThis.BT.standings;
+const { buildGroupInsight, buildPlayoffBracket } = globalThis.BT.insights;
+const storage = globalThis.BT.storage;
+
+let passed = 0;
+let failed = 0;
+function check(name, condition, detail) {
+  if (condition) { passed++; } else { failed++; console.error(`GAGAL: ${name}${detail ? ' — ' + detail : ''}`); }
+}
+
+// ---------- Struktur jadwal ----------
+TOURNAMENT.groups.forEach((g) => {
+  check(`${g.name}: 6 tim`, g.teams.length === 6);
+  check(`${g.name}: 15 pertandingan`, g.matches.length === 15);
+  const pairs = new Set();
+  const perTeam = {};
+  g.matches.forEach((m) => {
+    check(`${m.id}: bukan lawan diri sendiri`, m.homeId !== m.awayId);
+    check(`${m.id}: kedua tim dalam grup yang sama`, !!g.teamById[m.homeId] && !!g.teamById[m.awayId]);
+    const key = [m.homeId, m.awayId].sort().join('-');
+    check(`${g.name}: pasangan ${key} unik`, !pairs.has(key));
+    pairs.add(key);
+    perTeam[m.homeId] = (perTeam[m.homeId] || 0) + 1;
+    perTeam[m.awayId] = (perTeam[m.awayId] || 0) + 1;
+  });
+  check(`${g.name}: semua 15 pasangan bertemu`, pairs.size === 15);
+  g.teams.forEach((t) => check(`${t.code}: main 5 kali`, perTeam[t.id] === 5));
+  for (let r = 1; r <= 5; r++) {
+    const ids = g.matches.filter((m) => m.round === r).flatMap((m) => [m.homeId, m.awayId]);
+    check(`${g.name} Ronde ${r}: tiap tim main sekali`, new Set(ids).size === 6);
+  }
+});
+check('Tidak ada pertandingan antargrup', TOURNAMENT.groups.every((g) => g.matches.every((m) => m.homeId[0] === g.id && m.awayId[0] === g.id)));
+check('Nama tim A1', getGroup('A').teamById.A1.name === 'Wilsen & Turas');
+check('Nama tim B4', getGroup('B').teamById.B4.name === 'Pak Zeno & Hilmi');
+check('Ronde 3 Grup B: B6 vs B2', getGroup('B').matches.some((m) => m.round === 3 && m.homeId === 'B6' && m.awayId === 'B2'));
+
+// ---------- Skor gim BWF 15×3 ----------
+const validGames = [
+  [15, 0], [15, 13], [13, 15],
+  [16, 14], [14, 16], [18, 16],
+  [20, 18], [18, 20],
+  [21, 19], [19, 21], [21, 20], [20, 21],
+];
+const invalidGames = [
+  [14, 12], [12, 14], // di bawah target 15 poin
+  [15, 14], [14, 15], // setelah 14-14 harus unggul 2 poin
+  [16, 15], [15, 16], // gim masih harus berlanjut
+  [20, 19], [19, 20], // belum unggul 2 poin
+  [16, 13], [17, 14], [21, 18], // tidak mungkin terjadi di atas 15
+  [22, 20], [22, 21], [30, 29], // melebihi batas tertinggi 21
+  [15, 15], [20, 20], [0, 0],   // seri
+  [-1, 15], [15.5, 10],         // negatif & desimal
+];
+validGames.forEach(([a, b]) => check(`Gim ${a}-${b} valid`, checkGameScore(a, b) === null, checkGameScore(a, b)));
+invalidGames.forEach(([a, b]) => check(`Gim ${a}-${b} tidak valid`, checkGameScore(a, b) !== null));
+
+// ---------- Validasi pertandingan BO3 (15×3) ----------
+const v = (games) => validateMatch(games.map((g) => g.map(String)).concat([['', ''], ['', ''], ['', '']]).slice(0, 3));
+check('2-0 valid (15×3)', v([[15, 11], [16, 14]]).ok);
+check('2-1 valid (15×3)', v([[15, 13], [18, 20], [21, 20]]).ok);
+check('2-0 dengan Gim 3 ditolak', !v([[15, 10], [15, 12], [15, 8]]).ok);
+check('1-1 tanpa Gim 3 ditolak', !v([[15, 11], [11, 15]]).ok);
+check('Hanya 1 gim ditolak', !v([[15, 10]]).ok);
+check('Kosong ditolak', !v([]).ok);
+check('Skor huruf ditolak', !validateMatch([['abc', '15'], ['15', '10'], ['', '']]).ok);
+check('Skor negatif ditolak', !validateMatch([['-5', '15'], ['15', '10'], ['15', '5']]).ok);
+check('Skor desimal ditolak', !validateMatch([['15', '10.5'], ['15', '10'], ['', '']]).ok);
+check('Satu sisi kosong ditolak', !validateMatch([['15', ''], ['15', '10'], ['', '']]).ok);
+check('Gim seri ditolak', !v([[15, 15], [15, 10]]).ok);
+check('Pesan kesalahan berbahasa Indonesia', v([[15, 14], [15, 10]]).errors[0].message.startsWith('Gim 1:'));
+check('Pemenang 2-1 tim kanan', v([[15, 12], [14, 16], [19, 21]]).summary.winner === 'away');
+
+// ---------- Klasemen (15×3, poin tetap 3 menang / 0 kalah) ----------
+const groupA = getGroup('A');
+function setResult(results, x, y, gamesFromX) {
+  const m = groupA.matches.find((mm) => (mm.homeId === x && mm.awayId === y) || (mm.homeId === y && mm.awayId === x));
+  results[m.id] = { games: m.homeId === x ? gamesFromX : gamesFromX.map(([a, b]) => [b, a]) };
+  return m.id;
+}
+const row = (st, id) => st.rows.find((r) => r.teamId === id);
+
+let results = {};
+let st = computeGroupStandings(groupA, results);
+check('Awal: 0 pertandingan', st.played === 0 && st.finalist.status === 'none');
+check('Awal: semua 0 poin', st.rows.every((r) => r.points === 0 && r.played === 0));
+check('Awal: tanpa label seri panitia', st.rows.every((r) => r.status === 'unplayed'));
+
+const m1 = setResult(results, 'A1', 'A6', [[15, 11], [16, 14]]);
+st = computeGroupStandings(groupA, results);
+let r1 = row(st, 'A1');
+let r6 = row(st, 'A6');
+check('Insert: A1 3 poin', r1.points === 3 && r1.won === 1 && r1.played === 1);
+check('Insert: A6 0 poin', r6.points === 0 && r6.lost === 1);
+check('Insert: gim & reli A1', r1.gamesWon === 2 && r1.gamesLost === 0 && r1.pointsFor === 31 && r1.pointsAgainst === 25 && r1.pointDiff === 6);
+check('Insert: A1 posisi 1 & calon finalis', st.rows[0].teamId === 'A1' && st.finalist.row.teamId === 'A1' && st.finalist.status === 'leader');
+check('Insert: tim belum main tetap 0', ['A2', 'A3', 'A4', 'A5'].every((id) => row(st, id).points === 0 && row(st, id).played === 0));
+
+// Edit: A6 menang
+results[m1] = { games: [[11, 15], [15, 13], [19, 21]] };
+st = computeGroupStandings(groupA, results);
+r1 = row(st, 'A1');
+r6 = row(st, 'A6');
+check('Edit: A6 sekarang 3 poin', r6.points === 3 && r6.won === 1 && r6.gamesWon === 2 && r6.gamesLost === 1 && r6.pointsFor === 49 && r6.pointsAgainst === 45 && r6.pointDiff === 4);
+check('Edit: A1 sekarang 0 poin', r1.points === 0 && r1.lost === 1 && r1.played === 1 && r1.pointDiff === -4);
+check('Edit: finalis berganti A6', st.finalist.row.teamId === 'A6');
+
+// Hapus
+delete results[m1];
+st = computeGroupStandings(groupA, results);
+check('Hapus: kembali kosong', st.played === 0 && st.rows.every((r) => r.points === 0 && r.played === 0));
+
+// Head-to-head dua tim
+results = {};
+setResult(results, 'A1', 'A2', [[15, 13], [15, 13]]);
+setResult(results, 'A1', 'A5', [[15, 13], [13, 15], [15, 13]]);
+setResult(results, 'A1', 'A6', [[13, 15], [15, 13], [13, 15]]);
+setResult(results, 'A2', 'A3', [[15, 13], [15, 13]]);
+setResult(results, 'A2', 'A4', [[15, 13], [15, 13]]);
+st = computeGroupStandings(groupA, results);
+r1 = row(st, 'A1');
+const r2 = row(st, 'A2');
+check('H2H: A1 & A2 sama pada kriteria 1-3', r1.points === r2.points && r1.gameDiff === r2.gameDiff && r1.pointDiff === r2.pointDiff,
+  JSON.stringify([r1.points, r1.gameDiff, r1.pointDiff, r2.points, r2.gameDiff, r2.pointDiff]));
+check('H2H: A1 posisi 1, A2 posisi 2', r1.rank === 1 && r2.rank === 2 && r1.status === 'h2h' && r2.status === 'h2h');
+check('H2H: finalis A1', st.finalist.status === 'leader' && st.finalist.row.teamId === 'A1');
+
+// Seri dua tim, belum bertemu
+results = {};
+setResult(results, 'A1', 'A3', [[15, 8], [15, 8]]);
+setResult(results, 'A2', 'A4', [[15, 8], [15, 8]]);
+st = computeGroupStandings(groupA, results);
+check('Seri 2 tim belum bertemu: keduanya posisi 1 & status tie', row(st, 'A1').rank === 1 && row(st, 'A2').rank === 1 &&
+  row(st, 'A1').status === 'tie' && row(st, 'A2').status === 'tie');
+check('Seri 2 tim: finalis perlu keputusan panitia', st.finalist.status === 'tie' && st.finalist.rows.length === 2);
+check('Seri 2 tim: posisi berikutnya 3', row(st, 'A5').rank === 3);
+
+// Seri tiga tim melingkar
+results = {};
+setResult(results, 'A1', 'A2', [[15, 13], [15, 13]]);
+setResult(results, 'A2', 'A3', [[15, 13], [15, 13]]);
+setResult(results, 'A3', 'A1', [[15, 13], [15, 13]]);
+st = computeGroupStandings(groupA, results);
+check('Seri 3 tim melingkar: semua tie posisi 1', ['A1', 'A2', 'A3'].every((id) => row(st, id).rank === 1 && row(st, id).status === 'tie'));
+check('Seri 3 tim: tim belum main posisi 4', ['A4', 'A5', 'A6'].every((id) => row(st, id).rank === 4 && row(st, id).points === 0));
+
+// Grup lengkap -> juara
+results = {};
+groupA.matches.forEach((m) => {
+  const homeSeed = +m.homeId.slice(1);
+  const awaySeed = +m.awayId.slice(1);
+  // tim dengan nomor lebih kecil selalu menang 2-0
+  results[m.id] = { games: homeSeed < awaySeed ? [[15, 10], [15, 10]] : [[10, 15], [10, 15]] };
+});
+st = computeGroupStandings(groupA, results);
+check('Lengkap: 15/15', st.complete && st.played === 15);
+check('Lengkap: A1 juara 15 poin', st.finalist.status === 'champion' && st.finalist.row.teamId === 'A1' && row(st, 'A1').points === 15);
+check('Lengkap: urutan A1..A6', st.rows.map((r) => r.teamId).join(',') === 'A1,A2,A3,A4,A5,A6');
+check('Lengkap: total poin = 15 x 3', st.rows.reduce((n, r) => n + r.points, 0) === 45);
+check('Hasil tidak valid diabaikan', computeGroupStandings(groupA, { [groupA.matches[0].id]: { games: [[15, 14], [15, 10]] } }).played === 0);
+check('Hasil 21 poin lama tidak valid diabaikan', computeGroupStandings(groupA, { [groupA.matches[0].id]: { games: [[21, 15], [21, 18]] } }).played === 0);
+
+// ---------- Penyimpanan & penanganan hasil lama 21×3 ----------
+memStore.clear();
+localStorage.setItem(storage.STORAGE_KEY, JSON.stringify({
+  version: 1,
+  results: {
+    'A-R1-M1': { games: [[21, 15], [21, 18]] },        // skor lama tidak sah di 15×3
+    'A-R1-M2': { games: [[21, 19], [19, 21], [21, 19]] }, // angka sah, tapi tanpa penanda bwf-15x3
+    'A-R1-M3': { games: [[15, 11], [16, 14]], scoring: RULES.id }, // skor baru sah
+  },
+}));
+const loaded = storage.loadResults();
+check('Storage: hasil baru masuk results', !!loaded.results['A-R1-M3'] && Object.keys(loaded.results).length === 1);
+check('Storage: hasil lama 21-15 masuk legacy & ada alasan', !!loaded.legacy['A-R1-M1'] && !loaded.legacy['A-R1-M1'].review.validUnderCurrent && loaded.legacy['A-R1-M1'].review.reasons.length > 0);
+check('Storage: hasil tanpa penanda bwf-15x3 tidak ditafsirkan diam-diam', !!loaded.legacy['A-R1-M2'] && loaded.legacy['A-R1-M2'].review.validUnderCurrent);
+check('Storage: saveResults menjaga entri legacy tetap utuh', (() => {
+  storage.saveResults(loaded.results, loaded.legacy, loaded.unknown);
+  const reloaded = storage.loadResults();
+  return !!reloaded.legacy['A-R1-M1'] && !!reloaded.legacy['A-R1-M2'] && !!reloaded.results['A-R1-M3'];
+})());
+
+// ---------- Insight Klasemen & Bracket Playoff Final ----------
+function setGroupResult(res, group, x, y, gamesFromX) {
+  const m = group.matches.find((mm) => (mm.homeId === x && mm.awayId === y) || (mm.homeId === y && mm.awayId === x));
+  res[m.id] = { games: m.homeId === x ? gamesFromX : gamesFromX.map(([a, b]) => [b, a]) };
+}
+
+// 1. Keadaan kosong
+let allSt = computeAll(TOURNAMENT, {});
+let insA = buildGroupInsight(allSt[0]);
+let br = buildPlayoffBracket(allSt);
+check('Insight kosong: progres 0/15', insA.played === 0 && insA.progressText === '0 dari 15 pertandingan selesai');
+check('Insight kosong: leader/gap/pointDiff berstatus empty', insA.leader.status === 'empty' && insA.pointGap.status === 'empty' && insA.bestPointDiff.status === 'empty');
+check('Insight kosong: semua batang 0%', insA.bars.every((b) => b.widthPct === 0 && b.row.points === 0));
+check('Bracket kosong: kedua slot empty, tanpa konflik', br.slotA.status === 'empty' && br.slotB.status === 'empty' && br.conflict.severity === 'none');
+
+// 2. Klasemen sementara dengan 1 pemimpin jelas & 1 seri di posisi pertama
+const groupB = getGroup('B');
+let mix = {};
+setGroupResult(mix, groupA, 'A1', 'A6', [[15, 10], [15, 12]]); // A1 +8
+setGroupResult(mix, groupA, 'A2', 'A5', [[15, 5], [15, 5]]);   // A2 +20 (pemimpin)
+setGroupResult(mix, groupB, 'B1', 'B6', [[15, 10], [15, 10]]); // B1 +10
+setGroupResult(mix, groupB, 'B2', 'B5', [[15, 10], [15, 10]]); // B2 +10 (seri di posisi 1!)
+allSt = computeAll(TOURNAMENT, mix);
+insA = buildGroupInsight(allSt[0]);
+let insB = buildGroupInsight(allSt[1]);
+br = buildPlayoffBracket(allSt);
+check('Insight sementara A: pemimpin A2 dengan jarak 0 poin terhadap posisi 2', insA.leader.status === 'leader' && insA.leader.row.teamId === 'A2' && insA.pointGap.gap === 0 && insA.pointGap.nextTeams[0].teamId === 'A1');
+check('Insight sementara A: selisih poin reli tertinggi A2 (+20)', insA.bestPointDiff.rows.length === 1 && insA.bestPointDiff.rows[0].teamId === 'A2' && insA.bestPointDiff.maxDiff === 20);
+check('Insight seri B: tidak menyebut satu tim unggul', insB.leader.status === 'tie' && insB.leader.rows.length === 2 && insB.pointGap.status === 'tie');
+check('Insight seri B: selisih poin reli tertinggi mencantumkan kedua tim', insB.bestPointDiff.rows.length === 2 && insB.bestPointDiff.maxDiff === 10);
+check('Bracket sementara + seri B: status menunggu keputusan panitia', br.slotA.status === 'provisional' && br.slotB.status === 'tie' && br.matchTone === 'tie');
+
+// 3. Kedua grup selesai penuh -> juara A1 vs B1 (tanpa konflik)
+let fullOk = {};
+TOURNAMENT.groups.forEach((g) => {
+  g.matches.forEach((m) => {
+    const hs = +m.homeId.slice(1);
+    const as = +m.awayId.slice(1);
+    fullOk[m.id] = { games: hs < as ? [[15, 10], [15, 10]] : [[10, 15], [10, 15]] };
+  });
+});
+allSt = computeAll(TOURNAMENT, fullOk);
+insA = buildGroupInsight(allSt[0]);
+br = buildPlayoffBracket(allSt);
+check('Insight final A: unggul 3 poin dari posisi 2 (A2)', insA.leader.status === 'champion' && insA.pointGap.status === 'clear' && insA.pointGap.gap === 3 && insA.pointGap.nextTeams[0].teamId === 'A2');
+check('Bracket final A1 vs B1: confirmed & tanpa konflik', br.slotA.status === 'confirmed' && br.slotB.status === 'confirmed' && br.matchTone === 'ready' && br.conflict.severity === 'none');
+
+// 4. Konflik pemain: Alex & Leo (A2) juara Grup A vs Alex & Chyntia (B5) juara Grup B
+let conflictRes = {};
+groupA.matches.forEach((m) => {
+  // A2 selalu menang; selain itu seed kecil menang
+  const aWins = m.homeId === 'A2' || (m.awayId !== 'A2' && +m.homeId.slice(1) < +m.awayId.slice(1));
+  conflictRes[m.id] = { games: aWins ? [[15, 9], [15, 9]] : [[9, 15], [9, 15]] };
+});
+groupB.matches.forEach((m) => {
+  // B5 selalu menang; selain itu seed kecil menang
+  const aWins = m.homeId === 'B5' || (m.awayId !== 'B5' && +m.homeId.slice(1) < +m.awayId.slice(1));
+  conflictRes[m.id] = { games: aWins ? [[15, 9], [15, 9]] : [[9, 15], [9, 15]] };
+});
+allSt = computeAll(TOURNAMENT, conflictRes);
+br = buildPlayoffBracket(allSt);
+check('Konflik pemain: A2 & B5 juara, konflik direct Alex terdeteksi', br.slotA.row.teamId === 'A2' && br.slotB.row.teamId === 'B5' &&
+  br.conflict.severity === 'direct' && br.conflict.conflicts[0].playerName === 'Alex' && br.matchTone === 'conflict');
+
+// 5. Potensi konflik saat seri di posisi pertama (A2 ikut seri di A, B5 posisi 1 di B)
+let potRes = {};
+setGroupResult(potRes, groupA, 'A1', 'A6', [[15, 10], [15, 10]]);
+setGroupResult(potRes, groupA, 'A2', 'A5', [[15, 10], [15, 10]]); // A1 & A2 seri di pos 1
+setGroupResult(potRes, groupB, 'B5', 'B2', [[15, 10], [15, 10]]); // B5 pemimpin B
+allSt = computeAll(TOURNAMENT, potRes);
+br = buildPlayoffBracket(allSt);
+check('Konflik potensial: Alex di seri pos 1 A dan pos 1 B', br.conflict.severity === 'potential' && br.conflict.conflicts[0].playerName === 'Alex');
+
+console.log(`\n${passed} lulus, ${failed} gagal`);
+process.exit(failed ? 1 : 0);
