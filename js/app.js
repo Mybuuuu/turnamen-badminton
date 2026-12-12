@@ -27,6 +27,11 @@
     submitted: false,
     computed: [],
   };
+  const pendingRemoteMatches = new Map();
+  let liveScoresReady = false;
+  let livePollTimer = null;
+  let liveSyncInFlight = false;
+  let remoteFlushPromise = null;
 
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -544,6 +549,111 @@
     }
   }
 
+  function setSyncStatus(kind, message) {
+    const status = $('#sync-status');
+    if (!status) return;
+    status.dataset.state = kind;
+    status.textContent = message;
+  }
+
+  function writeRemote(path, options) {
+    return fetch(`/api/scores${path || ''}`, Object.assign({
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+    }, options || {})).then(async (response) => {
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || 'Papan skor bersama tidak tersedia.');
+      return body;
+    });
+  }
+
+  function publishRemoteMatch(matchId) {
+    if (!state.results[matchId]) return;
+    const entry = state.results[matchId];
+    pendingRemoteMatches.set(matchId, entry);
+    flushPendingRemote();
+  }
+
+  function removeRemoteMatch(matchId) {
+    pendingRemoteMatches.set(matchId, null);
+    flushPendingRemote();
+  }
+
+  function flushPendingRemote() {
+    if (!liveScoresReady || !pendingRemoteMatches.size || remoteFlushPromise) return remoteFlushPromise;
+    remoteFlushPromise = (async () => {
+      while (liveScoresReady && pendingRemoteMatches.size) {
+        const [matchId, entry] = pendingRemoteMatches.entries().next().value;
+        try {
+          if (entry) {
+            await writeRemote('', { method: 'PUT', body: JSON.stringify({ matchId, entry }) });
+          } else {
+            await writeRemote(`?matchId=${encodeURIComponent(matchId)}`, { method: 'DELETE' });
+          }
+          if (pendingRemoteMatches.get(matchId) === entry) pendingRemoteMatches.delete(matchId);
+        } catch (_) {
+          setSyncStatus('offline', 'Perubahan lokal tersimpan · sinkronisasi akan dicoba lagi');
+          return;
+        }
+      }
+      setSyncStatus('live', 'Live · skor tersinkron ke semua perangkat');
+    })().finally(() => {
+      remoteFlushPromise = null;
+      if (liveScoresReady && pendingRemoteMatches.size) flushPendingRemote();
+    });
+    return remoteFlushPromise;
+  }
+
+  async function syncRemoteScores(initial = false) {
+    if (liveSyncInFlight) return;
+    liveSyncInFlight = true;
+    if (!/^https?:$/.test(location.protocol)) {
+      setSyncStatus('offline', 'Mode lokal · skor hanya tersedia di browser ini');
+      liveSyncInFlight = false;
+      return;
+    }
+    try {
+      let snapshot = await writeRemote('', { method: 'GET', headers: {} });
+      if (initial && !snapshot.initialized && Object.keys(state.results).length) {
+        snapshot = await writeRemote('', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'initialize', results: state.results }),
+        });
+      }
+      const remoteResults = snapshot.results || {};
+      const merged = Object.assign({}, remoteResults);
+      pendingRemoteMatches.forEach((entry, matchId) => {
+        if (entry) merged[matchId] = entry;
+        else delete merged[matchId];
+      });
+      const changed = JSON.stringify(merged) !== JSON.stringify(state.results);
+      state.results = merged;
+      liveScoresReady = true;
+      BT.storage.saveResults(state.results, state.legacy, state.unknown);
+      setSyncStatus('live', 'Live · pembaruan skor otomatis untuk semua perangkat');
+      if (changed) render();
+      flushPendingRemote();
+    } catch (_) {
+      liveScoresReady = false;
+      setSyncStatus('offline', 'Papan skor bersama tidak terhubung · skor lokal tetap tersimpan');
+    } finally {
+      liveSyncInFlight = false;
+    }
+  }
+
+  function startLiveScores() {
+    if (livePollTimer) clearInterval(livePollTimer);
+    if (!/^https?:$/.test(location.protocol)) {
+      setSyncStatus('offline', 'Mode lokal · skor hanya tersedia di browser ini');
+      return;
+    }
+    syncRemoteScores(true);
+    livePollTimer = setInterval(() => syncRemoteScores(false), 2500);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncRemoteScores(false);
+    });
+  }
+
   // ---------- Dialog konfirmasi ----------
   function confirmAction({ title, message, confirmLabel }) {
     const dialog = $('#confirm-dialog');
@@ -735,6 +845,7 @@
     state.results[match.id] = { games: result.games, scoring: BT.scoring.RULES.id, updatedAt: new Date().toISOString() };
     delete state.legacy[match.id]; // hasil lama digantikan oleh skor 15×3 yang dikonfirmasi panitia
     persist();
+    publishRemoteMatch(match.id);
     closeScoreForm();
     render();
     showStatus(`Hasil Partai ${match.number} ${BT.data.getGroup(match.groupId).name} ${isEdit ? 'diperbarui' : 'disimpan'}. Klasemen telah diperbarui.`);
@@ -757,6 +868,7 @@
     delete state.results[matchId];
     delete state.legacy[matchId];
     persist();
+    removeRemoteMatch(matchId);
     if (closeForm) closeScoreForm();
     render();
     showStatus(`Hasil Partai ${match.number} ${group.name} dihapus. Klasemen telah diperbarui.`);
@@ -806,7 +918,7 @@
   $('#reset-all').addEventListener('click', async () => {
     const ok = await confirmAction({
       title: 'Reset semua hasil?',
-      message: 'Semua skor pertandingan di kedua grup akan dihapus dari browser ini. Daftar tim dan jadwal tetap ada. Tindakan ini tidak dapat dibatalkan.',
+      message: 'Semua skor pertandingan di kedua grup akan dihapus untuk semua perangkat. Daftar tim dan jadwal tetap ada. Tindakan ini tidak dapat dibatalkan.',
       confirmLabel: 'Reset semua hasil',
     });
     if (!ok) return;
@@ -814,6 +926,13 @@
     state.legacy = {};
     state.unknown = {};
     BT.storage.clearResults();
+    if (liveScoresReady) {
+      pendingRemoteMatches.clear();
+      Promise.resolve(remoteFlushPromise)
+        .then(() => writeRemote('?all=1', { method: 'DELETE' }))
+        .then(() => setSyncStatus('live', 'Live · seluruh skor telah dihapus untuk semua perangkat'))
+        .catch(() => setSyncStatus('offline', 'Reset lokal tersimpan · server belum menerima penghapusan'));
+    }
     render();
     showStatus('Semua hasil telah dihapus. Tim dan jadwal tetap tersedia.');
   });
@@ -837,4 +956,5 @@
   $('#storage-warning').hidden = BT.storage.available;
   $('#rules-hint').textContent = BT.scoring.RULES_TEXT;
   render();
+  startLiveScores();
 })(window);
