@@ -12,6 +12,7 @@
   const BT = (root.BT = root.BT || {});
 
   const STORAGE_KEY = 'turnamen-badminton:hasil:v1';
+  const TEAM_STORAGE_KEY = 'turnamen-badminton:teams:v1';
   const FILE_VERSION = 2;
 
   function getStore() {
@@ -113,5 +114,47 @@
     }
   }
 
-  BT.storage = { STORAGE_KEY, available: !!store, loadResults, saveResults, clearResults, describeLegacy };
+  /** Tim disimpan terpisah agar reset hasil tidak menghapus nama yang sudah diatur. */
+  function loadTeams() {
+    if (!store) return {};
+    try {
+      const parsed = JSON.parse(store.getItem(TEAM_STORAGE_KEY) || '{}');
+      const saved = parsed && parsed.teams && typeof parsed.teams === 'object' ? parsed.teams : {};
+      const valid = {};
+      Object.keys(saved).forEach((id) => {
+        if (!BT.data.getTeam(id)) return;
+        const item = saved[id];
+        if (!item || !Array.isArray(item.players) || item.players.length !== 2) return;
+        const players = item.players.map((name) => String(name).trim());
+        const name = String(item.name || '').trim();
+        if (players.some((player) => !player || player.length > 32) || name.length > 48) return;
+        valid[id] = { name, players };
+      });
+      return valid;
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveTeams(teams) {
+    if (!store) return false;
+    const clean = {};
+    Object.keys(teams || {}).forEach((id) => {
+      if (!BT.data.getTeam(id)) return;
+      const item = teams[id];
+      if (!item || !Array.isArray(item.players) || item.players.length !== 2) return;
+      const players = item.players.map((name) => String(name).trim());
+      const name = String(item.name || '').trim();
+      if (players.some((player) => !player || player.length > 32) || name.length > 48) return;
+      clean[id] = { name, players };
+    });
+    try {
+      store.setItem(TEAM_STORAGE_KEY, JSON.stringify({ version: 1, teams: clean }));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  BT.storage = { STORAGE_KEY, TEAM_STORAGE_KEY, available: !!store, loadResults, saveResults, clearResults, loadTeams, saveTeams, describeLegacy };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -9,6 +9,13 @@
   const { validateMatch, checkGameScore, parseScoreInput, summarizeGames } = BT.scoring;
 
   const loaded = BT.storage.loadResults();
+  const savedTeams = BT.storage.loadTeams();
+  TOURNAMENT.groups.forEach((group) => group.teams.forEach((team) => {
+    const saved = savedTeams[team.id];
+    if (!saved) return;
+    team.players = saved.players.slice();
+    team.name = saved.name || team.players.join(' & ');
+  }));
   const MAIN_TABS = ['input', 'klasemen', 'playoff'];
   const state = {
     results: loaded.results, // hasil sah 15×3 — dihitung di klasemen
@@ -35,10 +42,33 @@
   }
 
   function teamHtml(team, extraClass) {
+    const players = team.players.map(esc).join(' &amp; ');
+    const customName = team.name && team.name !== team.players.join(' & ');
     return `<span class="team ${extraClass || ''}">` +
       `<span class="team-code">${esc(team.code)}</span>` +
-      `<span class="team-name">${esc(team.players[0])} &amp; ${esc(team.players[1])}</span>` +
+      `<span class="team-label-wrap"><span class="team-name">${esc(team.name || team.players.join(' & '))}</span>` +
+      `${customName ? `<span class="team-players">${players}</span>` : ''}</span>` +
       `</span>`;
+  }
+
+  function renderTeamEditor() {
+    $('#team-editor-list').innerHTML = TOURNAMENT.groups.map((group) => `
+      <fieldset class="team-editor-group">
+        <legend>${esc(group.name)}</legend>
+        ${group.teams.map((team) => `
+          <div class="team-editor-row" data-team-id="${esc(team.id)}">
+            <div class="team-editor-code">${esc(team.code)}</div>
+            <label>Nama tim <span>(opsional)</span>
+              <input class="team-editor-input" name="team-name-${esc(team.id)}" data-team-field="name" data-team="${esc(team.id)}" maxlength="48" value="${esc(team.name !== team.players.join(' & ') ? team.name : '')}" placeholder="${esc(team.players.join(' & '))}">
+            </label>
+            <label>Pemain 1
+              <input class="team-editor-input" name="player-1-${esc(team.id)}" data-team-field="player-0" data-team="${esc(team.id)}" maxlength="32" required value="${esc(team.players[0])}">
+            </label>
+            <label>Pemain 2
+              <input class="team-editor-input" name="player-2-${esc(team.id)}" data-team-field="player-1" data-team="${esc(team.id)}" maxlength="32" required value="${esc(team.players[1])}">
+            </label>
+          </div>`).join('')}
+      </fieldset>`).join('');
   }
 
   // ---------- Ringkasan ----------
@@ -534,6 +564,53 @@
   const scoreDialog = $('#score-dialog');
   const scoreForm = $('#score-form');
   const inputs = $$('.score-input', scoreForm);
+  const teamDialog = $('#team-dialog');
+  const teamForm = $('#team-form');
+
+  $('#edit-teams').addEventListener('click', () => {
+    renderTeamEditor();
+    if (typeof teamDialog.showModal === 'function') teamDialog.showModal();
+    else teamDialog.setAttribute('open', '');
+    const firstInput = $('.team-editor-input', teamForm);
+    if (firstInput) firstInput.focus();
+  });
+
+  $('#team-cancel').addEventListener('click', () => {
+    if (typeof teamDialog.close === 'function') teamDialog.close();
+    else teamDialog.removeAttribute('open');
+  });
+
+  teamForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const updates = {};
+    let firstInvalid = null;
+    TOURNAMENT.groups.forEach((group) => group.teams.forEach((team) => {
+      const row = $(`[data-team-id="${team.id}"]`, teamForm);
+      const inputsForTeam = $$(`[data-team="${team.id}"]`, row);
+      const nameInput = inputsForTeam.find((input) => input.dataset.teamField === 'name');
+      const playerInputs = [0, 1].map((i) => inputsForTeam.find((input) => input.dataset.teamField === `player-${i}`));
+      playerInputs.forEach((input) => {
+        input.setCustomValidity(input.value.trim() ? '' : 'Nama pemain wajib diisi.');
+        if (!input.checkValidity() && !firstInvalid) firstInvalid = input;
+      });
+      const players = playerInputs.map((input) => input.value.trim());
+      updates[team.id] = { name: nameInput.value.trim(), players };
+    }));
+    if (firstInvalid) { firstInvalid.reportValidity(); firstInvalid.focus(); return; }
+    if (!BT.storage.saveTeams(updates)) {
+      showStatus('Nama tim gagal disimpan. Periksa penyimpanan lokal browser.');
+      return;
+    }
+    Object.keys(updates).forEach((id) => {
+      const team = BT.data.getTeam(id);
+      team.players = updates[id].players;
+      team.name = updates[id].name || team.players.join(' & ');
+    });
+    if (typeof teamDialog.close === 'function') teamDialog.close();
+    else teamDialog.removeAttribute('open');
+    render();
+    showStatus('Nama tim dan pemain berhasil diperbarui. Skor pertandingan tetap tersimpan.');
+  });
 
   function readRawGames() {
     const games = [['', ''], ['', ''], ['', '']];
