@@ -127,6 +127,17 @@ a:hover { color: var(--accent-hover); }
 .summary-value { font-size: 1.95rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; letter-spacing: -0.02em; }
 .summary-value small { font-size: 1rem; color: var(--muted); font-weight: 600; }
 .summary-label { color: var(--muted); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.sync-status {
+  display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  color: var(--muted); font-size: 0.8rem;
+}
+.sync-status::before {
+  content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--warn);
+}
+.sync-status[data-state="live"] { color: var(--accent); }
+.sync-status[data-state="live"]::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sync-status[data-state="offline"] { color: var(--muted); }
+.sync-status[data-state="offline"]::before { background: var(--muted); }
 
 /* ---------- Navigasi 3 Tab Utama ---------- */
 .main-tabs {
