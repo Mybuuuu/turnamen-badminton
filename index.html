@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Turnamen Badminton — Fase Grup</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <!-- Shuttlecock & court emblem (gaya outline 1.5px selaras Lordicon System Outline) -->
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
+            <path d="M9.9 14.4 6.2 5.4a1.2 1.2 0 0 1 1.6-1.5L12 6l4.2-2.1a1.2 1.2 0 0 1 1.6 1.5l-3.7 9" />
+            <path d="M9 11.5h6" />
+            <path d="M4 21h16" />
+          </svg>
+        </div>
+        <div>
+          <h1 id="tournament-name">Turnamen Badminton</h1>
+          <p class="subtitle" id="tournament-format"></p>
+        </div>
+      </div>
+      <button type="button" class="btn btn-danger-outline" id="reset-all">Reset semua hasil</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="notice notice-warning" id="storage-warning" hidden>
+      Penyimpanan lokal browser tidak tersedia. Hasil yang dimasukkan akan hilang saat halaman dimuat ulang.
+    </div>
+
+    <section class="notice notice-legacy" id="legacy-review" aria-live="polite" hidden></section>
+
+    <section aria-labelledby="summary-title" class="section">
+      <h2 id="summary-title" class="visually-hidden">Ringkasan turnamen</h2>
+      <div class="summary-grid" id="summary"></div>
+    </section>
+
+    <section aria-label="Navigasi utama" class="section">
+      <div class="main-tabs" role="tablist" id="main-tabs" aria-label="Tampilan turnamen">
+        <button type="button" role="tab" class="main-tab" id="main-tab-input" data-tab="input" aria-controls="main-panel-input" aria-selected="true" tabindex="0">
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M8 15.25C8.55228 15.25 9 15.6977 9 16.25C9 16.8023 8.55228 17.25 8 17.25C7.44772 17.25 7 16.8023 7 16.25C7 15.6977 7.44772 15.25 8 15.25Z"/>
+            <path d="M12 15.25C12.5523 15.25 13 15.6977 13 16.25C13 16.8023 12.5523 17.25 12 17.25C11.4477 17.25 11 16.8023 11 16.25C11 15.6977 11.4477 15.25 12 15.25Z"/>
+            <path d="M16 15.25C16.5523 15.25 17 15.6977 17 16.25C17 16.8023 16.5523 17.25 16 17.25C15.4477 17.25 15 16.8023 15 16.25C15 15.6977 15.4477 15.25 16 15.25Z"/>
+            <path d="M8 11.25C8.55228 11.25 9 11.6977 9 12.25C9 12.8023 8.55228 13.25 8 13.25C7.44772 13.25 7 12.8023 7 12.25C7 11.6977 7.44772 11.25 8 11.25Z"/>
+            <path d="M12 11.25C12.5523 11.25 13 11.6977 13 12.25C13 12.8023 12.5523 13.25 12 13.25C11.4477 13.25 11 12.8023 11 12.25C11 11.6977 11.4477 11.25 12 11.25Z"/>
+            <path d="M16 11.25C16.5523 11.25 17 11.6977 17 12.25C17 12.8023 16.5523 13.25 16 13.25C15.4477 13.25 15 12.8023 15 12.25C15 11.6977 15.4477 15.25 16 11.25Z"/>
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M16 1.25C16.4142 1.25 16.75 1.58579 16.75 2V3.5H19.25C20.2165 3.5 21 4.2835 21 5.25V19.25C21 20.2165 20.2165 21 19.25 21H4.75C3.7835 21 3 20.2165 3 19.25V5.25C3 4.2835 3.7835 3.5 4.75 3.5H7.25V2C7.25 1.58579 7.58579 1.25 8 1.25C8.41421 1.25 8.75 1.58579 8.75 2V3.5H15.25V2C15.25 1.58579 15.5858 1.25 16 1.25ZM4.5 19.25C4.5 19.3881 4.61193 19.5 4.75 19.5H19.25C19.3881 19.5 19.5 19.3881 19.5 19.25V8.5H4.5V19.25ZM4.75 5C4.61193 5 4.5 5.11193 4.5 5.25V7H19.5V5.25C19.5 5.11193 19.3881 5 19.25 5H4.75Z"/>
+          </svg>
+          <span>Input Poin</span>
+        </button>
+        <button type="button" role="tab" class="main-tab" id="main-tab-klasemen" data-tab="klasemen" aria-controls="main-panel-klasemen" aria-selected="false" tabindex="-1">
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M19.25 3C20.2165 3 21 3.7835 21 4.75V20.25C21 20.6642 20.6642 21 20.25 21H3.75C3.33579 21 3 20.6642 3 20.25V14.75C3 13.7835 3.7835 13 4.75 13H8.5V9.75C8.5 8.7835 9.2835 8 10.25 8H14V4.75C14 3.7835 14.7835 3 15.75 3H19.25ZM15.75 4.5C15.6119 4.5 15.5 4.61193 15.5 4.75V19.5H19.5V4.75C19.5 4.61193 19.3881 4.5 19.25 4.5H15.75ZM4.75 14.5C4.61193 14.5 4.5 14.6119 4.5 14.75V19.5H8.5V14.5H4.75ZM10.25 9.5C10.1119 9.5 10 9.61193 10 9.75V19.5H14V9.5H10.25Z"/>
+          </svg>
+          <span>Klasemen</span>
+        </button>
+        <button type="button" role="tab" class="main-tab" id="main-tab-playoff" data-tab="playoff" aria-controls="main-panel-playoff" aria-selected="false" tabindex="-1">
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M11.7994 12.1504C12.0264 11.9801 12.3306 11.9525 12.5845 12.0791C12.8386 12.2061 12.9996 12.4659 12.9996 12.75V18.25C12.9996 18.6642 12.6638 19 12.2496 19C11.8356 18.9997 11.4996 18.6641 11.4996 18.25V14.249L10.6998 14.8496C10.3685 15.0978 9.89848 15.0312 9.64997 14.7002C9.4018 14.369 9.46862 13.899 9.79938 13.6504L11.7994 12.1504Z"/>
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M7.6695 3C8.29732 3.0001 8.87747 3.33678 9.18903 3.88184L11.5494 8.01465C11.6983 8.00582 11.8484 8.00001 11.9996 8C12.1502 8 12.3003 8.00491 12.4488 8.01367L14.8111 3.88184C15.1227 3.33661 15.7027 3 16.3306 3H21.2769C22.6205 3.00008 23.463 4.45157 22.7965 5.61816L18.8697 12.4902C19.274 13.4117 19.4996 14.4293 19.4996 15.5C19.4996 19.6421 16.1417 23 11.9996 23C7.85766 22.9997 4.49958 19.642 4.49958 15.5C4.49958 14.4294 4.72527 13.4116 5.12946 12.4902L1.20368 5.61816C0.537315 4.45169 1.37987 3.00034 2.72321 3H7.6695ZM11.9996 9.5C8.68609 9.50026 5.99958 12.1865 5.99958 15.5C5.99958 18.8135 8.68609 21.4997 11.9996 21.5C15.3133 21.5 17.9996 18.8137 17.9996 15.5C17.9996 12.1863 15.3133 9.5 11.9996 9.5ZM2.72321 4.5C2.53165 4.50034 2.41061 4.70755 2.50544 4.87402L6.00251 10.9951C6.97892 9.69725 8.36759 8.72803 9.97321 8.27832L7.8863 4.62598C7.8418 4.54828 7.75904 4.5001 7.6695 4.5H2.72321ZM16.3306 4.5C16.241 4.5 16.1584 4.54821 16.1138 4.62598L14.0259 8.27832C15.6313 8.72774 17.0191 9.69681 17.9957 10.9941L21.4937 4.87402C21.5889 4.7074 21.4688 4.50008 21.2769 4.5H16.3306Z"/>
+          </svg>
+          <span>Playoff</span>
+        </button>
+      </div>
+
+      <div role="tabpanel" class="main-panel" id="main-panel-input" aria-labelledby="main-tab-input"></div>
+      <div role="tabpanel" class="main-panel" id="main-panel-klasemen" aria-labelledby="main-tab-klasemen" hidden></div>
+      <div role="tabpanel" class="main-panel" id="main-panel-playoff" aria-labelledby="main-tab-playoff" hidden></div>
+    </section>
+
+    <p class="status-message" id="status-message" role="status" aria-live="polite"></p>
+  </main>
+
+  <footer class="app-footer container">
+    <span>Data tersimpan di penyimpanan lokal browser ini saja.</span>
+    <span>Ikon sistem: <a href="https://lordicon.com/" target="_blank" rel="noopener noreferrer">Icons by Lordicon.com</a></span>
+  </footer>
+
+  <!-- Form skor pertandingan -->
+  <dialog id="score-dialog" class="dialog" aria-labelledby="score-title">
+    <form id="score-form" novalidate>
+      <div class="dialog-header">
+        <h2 id="score-title">Masukkan skor</h2>
+        <p class="dialog-meta" id="score-meta"></p>
+      </div>
+
+      <p class="notice notice-legacy-inline" id="score-legacy" hidden></p>
+
+      <div class="score-grid">
+        <div class="score-head-spacer"></div>
+        <div class="score-head" id="score-home-head"></div>
+        <div class="score-head" id="score-away-head"></div>
+
+        <div class="score-label" id="label-g1">Gim 1</div>
+        <input class="score-input" name="g1-home" data-game="0" data-side="0" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+        <input class="score-input" name="g1-away" data-game="0" data-side="1" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+
+        <div class="score-label" id="label-g2">Gim 2</div>
+        <input class="score-input" name="g2-home" data-game="1" data-side="0" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+        <input class="score-input" name="g2-away" data-game="1" data-side="1" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+
+        <div class="score-label" id="label-g3">Gim 3 <span class="score-hint" id="g3-hint">jika diperlukan</span></div>
+        <input class="score-input" name="g3-home" data-game="2" data-side="0" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+        <input class="score-input" name="g3-away" data-game="2" data-side="1" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+      </div>
+
+      <p class="rules-hint" id="rules-hint">Skor gim 15×3: menang pada 15 poin. Pada 14–14, berlanjut hingga unggul 2 poin; pada 20–20, poin ke-21 menang (maksimal 21). BO3: menang 2 gim.</p>
+
+      <p class="live-status" id="score-live" aria-live="polite"></p>
+      <ul class="form-errors" id="score-errors" role="alert"></ul>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-danger-text" id="score-delete">Hapus hasil</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-secondary" id="score-cancel">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog konfirmasi umum -->
+  <dialog id="confirm-dialog" class="dialog dialog-small" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-message"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button value="cancel" class="btn btn-secondary">Batal</button>
+        <button value="ok" class="btn btn-danger" id="confirm-ok">Ya</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Script biasa (bukan module) agar dapat dibuka langsung dari file tanpa server. -->
+  <script src="js/data.js"></script>
+  <script src="js/scoring.js"></script>
+  <script src="js/standings.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/insights.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

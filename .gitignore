@@ -1,0 +1,14 @@
+# Rahasia & konfigurasi lokal
+.env
+.env.*
+*.pem
+*.key
+cookies.txt
+
+# Berkas sementara & cache lokal
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+.wrangler/
+node_modules/
