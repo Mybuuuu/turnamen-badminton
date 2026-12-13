@@ -195,9 +195,14 @@
     return { canScore, result: { games: entry.games, summary, winner, loser } };
   }
 
-  function buildPlayoffBracket(standings, results) {
+  function buildPlayoffBracket(standings, results, customMatchups) {
     const [a, b] = standings;
     const scoreMap = results || {};
+    const overrides = customMatchups && typeof customMatchups === 'object' ? customMatchups : {};
+    const activeRowById = {};
+    standings.forEach((s) => s.rows.forEach((r) => {
+      if (!r.wo) activeRowById[r.team.id] = r;
+    }));
     const toCandidates = (standing) => ({ group: standing.group, played: standing.played,
       total: standing.total, slots: standing.qualifiers.slots, status: standing.qualifiers.status,
       rows: standing.qualifiers.rows });
@@ -254,11 +259,29 @@
     }
 
     const games = rawGames.map((game) => {
-      const conflict = game.left && game.right
-        ? detectPlayerConflict({ rows: [game.left] }, { rows: [game.right] })
+      let left = game.left;
+      let right = game.right;
+      let leftCustom = false;
+      let rightCustom = false;
+      if (rawGames.length > 1 && overrides[game.matchId]) {
+        const ov = overrides[game.matchId];
+        const ovLeft = ov.homeId && activeRowById[ov.homeId] ? activeRowById[ov.homeId] : null;
+        const ovRight = ov.awayId && activeRowById[ov.awayId] ? activeRowById[ov.awayId] : null;
+        if (!(ovLeft && ovRight && ovLeft.team.id === ovRight.team.id)) {
+          if (ovLeft) { left = ovLeft; leftCustom = true; }
+          if (ovRight) { right = ovRight; rightCustom = true; }
+          if (left && right && left.team.id === right.team.id) {
+            if (leftCustom && !rightCustom) right = null;
+            else if (rightCustom && !leftCustom) left = null;
+          }
+        }
+      }
+      const isCustom = leftCustom || rightCustom;
+      const conflict = left && right
+        ? detectPlayerConflict({ rows: [left] }, { rows: [right] })
         : { severity: 'none', conflicts: [] };
-      const resolved = resolvePlayoffGameResult(game.matchId, game.left, game.right, conflict, scoreMap);
-      return Object.assign(game, { conflict, canScore: resolved.canScore, result: resolved.result });
+      const resolved = resolvePlayoffGameResult(game.matchId, left, right, conflict, scoreMap);
+      return Object.assign({}, game, { left, right, leftCustom, rightCustom, isCustom, conflict, canScore: resolved.canScore, result: resolved.result });
     });
 
     // Final: jika 1+1, game pertama adalah Final; jika Semifinal, pemenang SF1 vs pemenang SF2.
@@ -293,17 +316,20 @@
     const hasConflict = games.some((g) => g.conflict.severity !== 'none')
       || (finalGame && finalGame.conflict.severity !== 'none')
       || crossConflict.severity !== 'none';
+    const hasCustomSemifinals = games.some((g) => g.isCustom);
+    const allSemisReady = games.length > 1 && games.every((g) => g.left && g.right);
     const statuses = [groupA.status, groupB.status];
     const playoffStatus = champion
       ? `Juara Turnamen: ${champion.team.code} ${champion.team.name}`
       : hasConflict ? 'Perlu keputusan panitia (konflik pemain)'
         : finalGame && finalGame.left && finalGame.right ? 'Finalis siap — masukkan skor Final BO3'
-          : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
-            : statuses.includes('none') ? 'Menunggu hasil fase grup'
-              : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
-                : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
+          : hasCustomSemifinals && allSemisReady ? 'Pasangan semifinal diatur panitia'
+            : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
+              : statuses.includes('none') ? 'Menunggu hasil fase grup'
+                : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
+                  : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
 
-    return { groupA, groupB, games, finalGame, champion, runnerUp, crossConflict, format, playoffStatus, championNote };
+    return { groupA, groupB, games, finalGame, champion, runnerUp, crossConflict, format, playoffStatus, championNote, hasCustomSemifinals };
   }
 
   BT.insights = {

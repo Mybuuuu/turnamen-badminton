@@ -132,6 +132,7 @@
     if (!store) return false;
     const clean = {};
     Object.keys(groups || {}).forEach((groupId) => {
+      if (groupId === 'playoffMatchups') return;
       const group = groups[groupId];
       if (!group || !Array.isArray(group.teams) || group.teams.length < 2 || group.teams.length > 16) return;
       clean[groupId] = {
@@ -143,6 +144,19 @@
       };
       if (clean[groupId].teams.some((t) => !t.id || !t.name || t.name.length > 48 || t.players.length !== 2 || t.players.some((p) => !p || p.length > 32))) delete clean[groupId];
     });
+    if (groups && groups.playoffMatchups && typeof groups.playoffMatchups === 'object' && !Array.isArray(groups.playoffMatchups)) {
+      const pm = {};
+      Object.keys(groups.playoffMatchups).forEach((matchId) => {
+        if (!/^PO-SF[1-8]$/.test(matchId)) return;
+        const pair = groups.playoffMatchups[matchId];
+        if (!pair || typeof pair !== 'object') return;
+        const homeId = pair.homeId ? String(pair.homeId) : null;
+        const awayId = pair.awayId ? String(pair.awayId) : null;
+        if (homeId && awayId && homeId === awayId) return;
+        if (homeId || awayId) pm[matchId] = { homeId, awayId };
+      });
+      clean.playoffMatchups = pm;
+    }
     try {
       store.setItem(TEAM_STORAGE_KEY, JSON.stringify({ version: 2, groups: clean }));
       return true;

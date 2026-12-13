@@ -233,6 +233,7 @@
     name: 'Turnamen Badminton',
     format: 'Ganda · Fase grup round-robin · BO3 · Skor BWF 15×3',
     groups: GROUP_DEFINITIONS.map(buildGroup),
+    playoffMatchups: {},
   };
 
   function getGroup(groupId) {
@@ -257,6 +258,7 @@
   }
 
   const PLAYOFF_MATCH_ID = /^PO-(?:SF[1-8]|F1|M[1-8])$/;
+  const PLAYOFF_SF_ID = /^PO-SF[1-8]$/;
 
   function isPlayoffMatchId(matchId) {
     return PLAYOFF_MATCH_ID.test(String(matchId || ''));
@@ -269,5 +271,25 @@
     return null;
   }
 
-  BT.data = { TOURNAMENT, ROUND_TEMPLATE, MAX_ROUNDS, getGroup, findMatch, isPlayoffMatchId, getTeam, setTeams, rebuildSchedule, legacyMatchId, applyRoundAssignments, getRoundConflicts, autoAssignRounds };
+  function cleanPlayoffMatchups(matchups) {
+    const clean = {};
+    if (!matchups || typeof matchups !== 'object' || Array.isArray(matchups)) return clean;
+    Object.keys(matchups).forEach((matchId) => {
+      if (!PLAYOFF_SF_ID.test(matchId)) return;
+      const pair = matchups[matchId];
+      if (!pair || typeof pair !== 'object') return;
+      const homeId = pair.homeId && getTeam(String(pair.homeId)) ? String(pair.homeId) : null;
+      const awayId = pair.awayId && getTeam(String(pair.awayId)) ? String(pair.awayId) : null;
+      if (homeId && awayId && homeId === awayId) return;
+      if (homeId || awayId) clean[matchId] = { homeId, awayId };
+    });
+    return clean;
+  }
+
+  function setPlayoffMatchups(matchups) {
+    TOURNAMENT.playoffMatchups = cleanPlayoffMatchups(matchups);
+    return TOURNAMENT.playoffMatchups;
+  }
+
+  BT.data = { TOURNAMENT, ROUND_TEMPLATE, MAX_ROUNDS, getGroup, findMatch, isPlayoffMatchId, getTeam, setTeams, setPlayoffMatchups, cleanPlayoffMatchups, rebuildSchedule, legacyMatchId, applyRoundAssignments, getRoundConflicts, autoAssignRounds };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

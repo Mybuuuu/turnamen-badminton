@@ -354,6 +354,54 @@ check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
   check('API cleanGroups menyimpan flag wo=true dengan benar', cleanedWo && cleanedWo.A.teams[0].wo === true && cleanedWo.A.teams[1].wo === false);
   groupA.teamById.A1.wo = false; // pulihkan
 
+  // =========================================================================
+  // 8. Pengaturan pasangan semifinal kustom pada Playoff
+  // =========================================================================
+  const prevSlotsA = groupA.qualifyingSlots;
+  const prevSlotsB = groupB.qualifyingSlots;
+  groupA.qualifyingSlots = 2;
+  groupB.qualifyingSlots = 2;
+  const customStandings = computeAll(TOURNAMENT, {});
+  const customMatchups = {
+    'PO-SF1': { homeId: 'A1', awayId: 'A3' },
+    'PO-SF2': { homeId: 'B2', awayId: 'B4' },
+  };
+  const customResults = {
+    'PO-SF1': { games: [[15, 10], [15, 11]], scoring: 'bwf-15x3' },
+    'PO-SF2': { games: [[12, 15], [15, 9], [15, 13]], scoring: 'bwf-15x3' },
+    'PO-F1': { games: [[15, 12], [15, 13]], scoring: 'bwf-15x3' },
+  };
+  const customBracket = buildPlayoffBracket(customStandings, customResults, customMatchups);
+  check('Pasangan semifinal kustom menimpa peserta SF1 dan SF2', customBracket.hasCustomSemifinals === true
+    && customBracket.games[0].left.team.id === 'A1' && customBracket.games[0].right.team.id === 'A3'
+    && customBracket.games[1].left.team.id === 'B2' && customBracket.games[1].right.team.id === 'B4');
+  check('Pemenang semifinal kustom otomatis maju ke Final dan Juara', customBracket.finalGame.left.team.id === 'A1'
+    && customBracket.finalGame.right.team.id === 'B2'
+    && customBracket.champion && customBracket.champion.team.id === 'A1');
+
+  // Tim WO tidak boleh masuk meski tercantum di customMatchups
+  groupA.teamById.A3.wo = true;
+  const woCustomStandings = computeAll(TOURNAMENT, {});
+  const woCustomBracket = buildPlayoffBracket(woCustomStandings, {}, customMatchups);
+  check('Tim WO diabaikan jika tercantum di pasangan semifinal kustom', woCustomBracket.games[0].left.team.id === 'A1'
+    && (!woCustomBracket.games[0].right || woCustomBracket.games[0].right.team.id !== 'A3'));
+  groupA.teamById.A3.wo = false;
+  groupA.qualifyingSlots = prevSlotsA;
+  groupB.qualifyingSlots = prevSlotsB;
+
+  // API cleanGroups menyimpan playoffMatchups valid dan menolak pasangan tidak sah
+  const pmSample = JSON.parse(JSON.stringify(sampleGroups));
+  pmSample.playoffMatchups = {
+    'PO-SF1': { homeId: 'A1', awayId: 'B2' },
+    'PO-SF2': { homeId: 'A1', awayId: 'A1' }, // tidak sah: tim sama
+    'PO-F1': { homeId: 'A1', awayId: 'B1' },  // diabaikan: bukan SF
+  };
+  const cleanedPm = api.cleanGroups(pmSample);
+  check('API cleanGroups menyimpan playoffMatchups valid & membuang entri tidak sah', cleanedPm
+    && cleanedPm.playoffMatchups
+    && cleanedPm.playoffMatchups['PO-SF1'] && cleanedPm.playoffMatchups['PO-SF1'].homeId === 'A1' && cleanedPm.playoffMatchups['PO-SF1'].awayId === 'B2'
+    && !cleanedPm.playoffMatchups['PO-SF2'] && !cleanedPm.playoffMatchups['PO-F1']);
+
   console.log(`\n${passed} lulus, ${failed} gagal`);
   process.exit(failed ? 1 : 0);
 })();

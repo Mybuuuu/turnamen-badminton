@@ -1,6 +1,7 @@
 const RULE_ID = 'bwf-15x3';
 const MATCH_ID = /^(?:[AB]-(?:R[1-5]-M[1-3]|P-[A-Za-z0-9_-]{1,160})|PO-(?:SF[1-8]|F1|M[1-8]))$/;
 const TEAM_ID = /^[A-Za-z0-9_-]{1,32}$/;
+const PLAYOFF_SF_ID = /^PO-SF[1-8]$/;
 const GROUP_IDS = ['A', 'B'];
 const MAX_ROUNDS = 32;
 
@@ -71,6 +72,18 @@ function cleanGroups(groups) {
     }
     clean[groupId] = { qualifyingSlots, roundAssignments, teams };
   }
+  const allTeamIds = new Set(GROUP_IDS.flatMap((gid) => clean[gid].teams.map((t) => t.id)));
+  const playoffMatchups = {};
+  if (groups.playoffMatchups && typeof groups.playoffMatchups === 'object' && !Array.isArray(groups.playoffMatchups)) {
+    for (const [matchId, pair] of Object.entries(groups.playoffMatchups).slice(0, 8)) {
+      if (!PLAYOFF_SF_ID.test(matchId) || !pair || typeof pair !== 'object') continue;
+      const homeId = pair.homeId && allTeamIds.has(String(pair.homeId)) ? String(pair.homeId) : null;
+      const awayId = pair.awayId && allTeamIds.has(String(pair.awayId)) ? String(pair.awayId) : null;
+      if (homeId && awayId && homeId === awayId) continue;
+      if (homeId || awayId) playoffMatchups[matchId] = { homeId, awayId };
+    }
+  }
+  clean.playoffMatchups = playoffMatchups;
   return clean;
 }
 

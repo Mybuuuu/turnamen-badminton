@@ -22,6 +22,7 @@
       });
     }
   });
+  if (savedTeams && savedTeams.playoffMatchups) BT.data.setPlayoffMatchups(savedTeams.playoffMatchups);
   const loaded = BT.storage.loadResults();
   const MAIN_TABS = ['input', 'klasemen', 'playoff'];
   const state = {
@@ -269,7 +270,7 @@
   }
 
   function playoffBracketHtml() {
-    const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results);
+    const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results, TOURNAMENT.playoffMatchups);
     const conflicts = bracket.games.map((g) => g.conflict).filter((c) => c.severity !== 'none');
     if (bracket.finalGame && bracket.games.length > 1 && bracket.finalGame.conflict.severity !== 'none') {
       conflicts.push(bracket.finalGame.conflict);
@@ -425,6 +426,7 @@
         <span class="playoff-status-dot" aria-hidden="true"></span>
         <span class="playoff-status-text">${esc(bracket.playoffStatus)}</span>
         <span class="playoff-format-tag">${esc(bracket.format)}</span>
+        ${isDirectFinal ? '' : '<button type="button" class="btn btn-secondary btn-small playoff-config-btn" data-action="edit-playoff-matchups">Atur semifinal</button>'}
       </div>
       <section class="playoff-stage ${isDirectFinal ? 'is-direct-final' : ''}" aria-label="Bagan visual babak Playoff">
         <div class="tree-grid ${isDirectFinal ? 'is-direct-final' : ''}">
@@ -832,11 +834,13 @@
   }
 
   function serializeCurrentGroups() {
-    return Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, {
+    const out = Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, {
       qualifyingSlots: g.qualifyingSlots,
       roundAssignments: g.roundAssignments || {},
       teams: g.teams.map((t) => ({ id: t.id, code: t.code || t.id, name: t.name, players: t.players.slice(), wo: Boolean(t.wo) })),
     }]));
+    out.playoffMatchups = BT.data.cleanPlayoffMatchups(TOURNAMENT.playoffMatchups);
+    return out;
   }
 
   function applyRemoteGroups(remoteGroups) {
@@ -851,6 +855,11 @@
       }
     });
     if (!appliedAny) return false;
+    if (Object.prototype.hasOwnProperty.call(remoteGroups, 'playoffMatchups')) {
+      BT.data.setPlayoffMatchups(remoteGroups.playoffMatchups);
+    } else {
+      BT.data.setPlayoffMatchups(TOURNAMENT.playoffMatchups);
+    }
     const afterObj = serializeCurrentGroups();
     const changed = JSON.stringify(afterObj) !== before;
     if (changed) BT.storage.saveTeams(afterObj);
@@ -1109,7 +1118,8 @@
     const priorGroups = TOURNAMENT.groups.map((g) => ({ id: g.id, teams: g.teams, qualifyingSlots: g.qualifyingSlots, roundAssignments: g.roundAssignments }));
     const validGroups = updates;
     const applied = TOURNAMENT.groups.every((group) => BT.data.setTeams(group.id, validGroups[group.id].teams, validGroups[group.id].qualifyingSlots, validGroups[group.id].roundAssignments));
-    const storedGroups = Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, { teams: g.teams, qualifyingSlots: g.qualifyingSlots, roundAssignments: g.roundAssignments }]));
+    BT.data.setPlayoffMatchups(TOURNAMENT.playoffMatchups);
+    const storedGroups = serializeCurrentGroups();
     if (!applied || !BT.storage.saveTeams(storedGroups)) {
       priorGroups.forEach((g) => BT.data.setTeams(g.id, g.teams, g.qualifyingSlots, g.roundAssignments));
       showStatus('Pengaturan grup gagal disimpan. Periksa penyimpanan lokal browser.');
@@ -1146,7 +1156,7 @@
       };
     }
     if (BT.data.isPlayoffMatchId(matchId)) {
-      const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results);
+      const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results, TOURNAMENT.playoffMatchups);
       const allPlayoff = bracket.games.concat(bracket.finalGame && bracket.games.length > 1 ? [bracket.finalGame] : []);
       const game = allPlayoff.find((g) => g.matchId === matchId);
       if (!game || !game.canScore || !game.left || !game.right) return null;
@@ -1307,10 +1317,127 @@
 
   $('#score-delete').addEventListener('click', () => deleteResult(state.editingMatchId, true));
 
+  // ---------- Dialog pengaturan pasangan semifinal ----------
+  const playoffDialog = $('#playoff-dialog');
+  const playoffForm = $('#playoff-form');
+
+  function openPlayoffMatchupDialog() {
+    const autoBracket = BT.insights.buildPlayoffBracket(state.computed, state.results, {});
+    if (autoBracket.games.length <= 1) return;
+    const current = TOURNAMENT.playoffMatchups || {};
+
+    const buildOptions = (selectedId, autoRow) => {
+      const autoText = autoRow ? `Otomatis (${autoRow.team.code} ${autoRow.team.name})` : 'Otomatis (sesuai klasemen)';
+      const groupsHtml = state.computed.map((standing) => {
+        const activeRows = standing.rows.filter((r) => !r.wo);
+        if (!activeRows.length) return '';
+        const opts = activeRows.map((r) => {
+          const rankPart = r.rank ? `#${r.rank} · ` : '';
+          const qualMark = standing.qualifiers.rows.includes(r) ? ' ★' : '';
+          return `<option value="${esc(r.team.id)}" ${selectedId === r.team.id ? 'selected' : ''}>${esc(`${rankPart}${r.team.code} ${r.team.name}${qualMark}`)}</option>`;
+        }).join('');
+        return `<optgroup label="${esc(standing.group.name)}">${opts}</optgroup>`;
+      }).join('');
+      return `<option value="" ${!selectedId ? 'selected' : ''}>${esc(autoText)}</option>${groupsHtml}`;
+    };
+
+    $('#playoff-editor-list').innerHTML = autoBracket.games.map((game) => {
+      const saved = current[game.matchId] || {};
+      return `<fieldset class="playoff-editor-item">
+        <legend>${esc(game.label)}</legend>
+        <div class="playoff-editor-grid">
+          <label>Tim 1
+            <select class="team-editor-input playoff-editor-select" data-sf-match="${esc(game.matchId)}" data-sf-side="home">
+              ${buildOptions(saved.homeId || '', game.left)}
+            </select>
+          </label>
+          <span class="playoff-editor-vs" aria-hidden="true">VS</span>
+          <label>Tim 2
+            <select class="team-editor-input playoff-editor-select" data-sf-match="${esc(game.matchId)}" data-sf-side="away">
+              ${buildOptions(saved.awayId || '', game.right)}
+            </select>
+          </label>
+        </div>
+      </fieldset>`;
+    }).join('');
+    $('#playoff-errors').innerHTML = '';
+
+    if (typeof playoffDialog.showModal === 'function') playoffDialog.showModal();
+    else playoffDialog.setAttribute('open', '');
+    const firstSelect = $('.playoff-editor-select', playoffForm);
+    if (firstSelect) firstSelect.focus();
+  }
+
+  function closePlayoffMatchupDialog() {
+    if (typeof playoffDialog.close === 'function') playoffDialog.close();
+    else playoffDialog.removeAttribute('open');
+  }
+
+  $('#playoff-cancel').addEventListener('click', closePlayoffMatchupDialog);
+
+  $('#playoff-reset-auto').addEventListener('click', () => {
+    $$('.playoff-editor-select', playoffForm).forEach((sel) => { sel.value = ''; });
+    $('#playoff-errors').innerHTML = '';
+  });
+
+  playoffForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const byMatch = {};
+    const errors = [];
+    const seenTeams = new Map();
+
+    $$('.playoff-editor-select', playoffForm).forEach((sel) => {
+      const matchId = sel.dataset.sfMatch;
+      const side = sel.dataset.sfSide;
+      if (!byMatch[matchId]) byMatch[matchId] = { homeId: null, awayId: null };
+      if (side === 'home') byMatch[matchId].homeId = sel.value || null;
+      else byMatch[matchId].awayId = sel.value || null;
+    });
+
+    Object.keys(byMatch).forEach((matchId) => {
+      const pair = byMatch[matchId];
+      const label = matchId.replace('PO-SF', 'Semifinal ');
+      if (pair.homeId && pair.awayId && pair.homeId === pair.awayId) {
+        errors.push(`Tim yang sama tidak boleh bertanding melawan dirinya sendiri pada ${label}.`);
+      }
+      [pair.homeId, pair.awayId].forEach((teamId) => {
+        if (!teamId) return;
+        if (seenTeams.has(teamId) && seenTeams.get(teamId) !== matchId) {
+          const team = BT.data.getTeam(teamId);
+          errors.push(`${team ? `${team.code} ${team.name}` : teamId} tidak boleh dipilih di dua semifinal sekaligus.`);
+        } else {
+          seenTeams.set(teamId, matchId);
+        }
+      });
+    });
+
+    const errList = $('#playoff-errors');
+    if (errors.length) {
+      errList.innerHTML = errors.map((msg) => `<li>${esc(msg)}</li>`).join('');
+      return;
+    }
+    errList.innerHTML = '';
+
+    BT.data.setPlayoffMatchups(byMatch);
+    const payload = serializeCurrentGroups();
+    if (!BT.storage.saveTeams(payload)) {
+      showStatus('Pengaturan semifinal gagal disimpan. Periksa penyimpanan lokal browser.');
+      return;
+    }
+    publishRemoteGroups(payload);
+    closePlayoffMatchupDialog();
+    render();
+    const hasCustom = Object.keys(TOURNAMENT.playoffMatchups || {}).length > 0;
+    showStatus(hasCustom
+      ? 'Pasangan semifinal berhasil diatur dan disinkronkan.'
+      : 'Pasangan semifinal dikembalikan ke mode otomatis sesuai klasemen.');
+  });
+
   // ---------- Event umum ----------
   document.addEventListener('click', (e) => {
     const editBtn = e.target.closest('[data-action="edit-score"]');
     if (editBtn) { openScoreForm(editBtn.dataset.match); return; }
+    if (e.target.closest('[data-action="edit-playoff-matchups"]')) { openPlayoffMatchupDialog(); return; }
     const legacyDelete = e.target.closest('[data-action="legacy-delete"]');
     if (legacyDelete) { deleteResult(legacyDelete.dataset.match, false); return; }
     if (e.target.closest('[data-action="legacy-delete-all"]')) { deleteAllLegacy(); return; }

@@ -565,6 +565,30 @@ a:hover { color: var(--accent-hover); }
 .form-errors li { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); border-radius: 6px; padding: 8px 11px; font-size: 0.85rem; }
 .form-errors:empty { display: none; }
 
+/* ---------- Dialog pengaturan semifinal playoff ---------- */
+.playoff-config-btn { margin-left: auto; flex-shrink: 0; }
+.playoff-dialog { max-width: 620px; width: calc(100vw - 24px); }
+.playoff-editor-list { display: grid; gap: 12px; margin-top: 16px; }
+.playoff-editor-item {
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 12px 14px; background: var(--bg); margin: 0;
+}
+.playoff-editor-item legend {
+  padding: 0 6px; font-size: 0.82rem; font-weight: 800; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.playoff-editor-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: end;
+}
+.playoff-editor-grid label {
+  display: flex; flex-direction: column; gap: 5px; font-size: 0.78rem; font-weight: 700; color: var(--muted);
+}
+.playoff-editor-select { width: 100%; min-width: 0; }
+.playoff-editor-vs {
+  align-self: center; margin-top: 18px; font-size: 0.74rem; font-weight: 800;
+  color: var(--muted); letter-spacing: 0.08em; padding: 0 4px;
+}
+
 /* ---------- Status & Footer ---------- */
 .status-message {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 10;
@@ -603,6 +627,8 @@ a:hover { color: var(--accent-hover); }
   .team-dialog form { padding: 16px; }
   .team-editor-row { grid-template-columns: 1fr 1fr; gap: 8px; }
   .team-editor-code { grid-column: 1 / -1; padding: 0; }
+  .playoff-editor-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .playoff-editor-vs { margin-top: 0; text-align: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {

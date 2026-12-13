@@ -151,6 +151,24 @@
     </form>
   </dialog>
 
+  <!-- Dialog pengaturan pasangan semifinal playoff -->
+  <dialog id="playoff-dialog" class="dialog playoff-dialog" aria-labelledby="playoff-dialog-title">
+    <form id="playoff-form">
+      <div class="dialog-header">
+        <h2 id="playoff-dialog-title">Atur pasangan semifinal</h2>
+        <p class="dialog-meta">Pilih tim yang bertanding di tiap semifinal, atau pilih “Otomatis” untuk mengikuti urutan klasemen grup.</p>
+      </div>
+      <div id="playoff-editor-list" class="playoff-editor-list"></div>
+      <ul class="form-errors" id="playoff-errors" role="alert"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="playoff-reset-auto">Reset otomatis</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-secondary" id="playoff-cancel">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan semifinal</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Dialog konfirmasi umum -->
   <dialog id="confirm-dialog" class="dialog dialog-small" aria-labelledby="confirm-title">
     <form method="dialog">
