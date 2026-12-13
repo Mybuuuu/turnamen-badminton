@@ -284,8 +284,10 @@
       return Object.assign({}, game, { left, right, leftCustom, rightCustom, isCustom, conflict, canScore: resolved.canScore, result: resolved.result });
     });
 
-    // Final: jika 1+1, game pertama adalah Final; jika Semifinal, pemenang SF1 vs pemenang SF2.
+    // Final: jika 1+1, game pertama adalah Final; jika Semifinal, pemenang SF1 vs pemenang SF2,
+    // dan tim yang kalah di SF1 vs tim yang kalah di SF2 memperebutkan Juara 3 (PO-3RD).
     let finalGame;
+    let thirdPlaceGame = null;
     if (games.length === 1) {
       finalGame = games[0];
     } else {
@@ -305,31 +307,57 @@
         canScore: fResolved.canScore,
         result: fResolved.result,
       };
+
+      const tLeft = games[0] && games[0].result ? games[0].result.loser : null;
+      const tRight = games[1] && games[1].result ? games[1].result.loser : null;
+      const tConflict = tLeft && tRight
+        ? detectPlayerConflict({ rows: [tLeft] }, { rows: [tRight] })
+        : { severity: 'none', conflicts: [] };
+      const tResolved = resolvePlayoffGameResult('PO-3RD', tLeft, tRight, tConflict, scoreMap);
+      thirdPlaceGame = {
+        id: '3RD',
+        matchId: 'PO-3RD',
+        label: 'Perebutan Juara 3',
+        left: tLeft,
+        right: tRight,
+        conflict: tConflict,
+        canScore: tResolved.canScore,
+        result: tResolved.result,
+      };
     }
 
     const champion = finalGame && finalGame.result ? finalGame.result.winner : null;
     const runnerUp = finalGame && finalGame.result ? finalGame.result.loser : null;
+    const thirdPlace = thirdPlaceGame && thirdPlaceGame.result ? thirdPlaceGame.result.winner : null;
+    const fourthPlace = thirdPlaceGame && thirdPlaceGame.result ? thirdPlaceGame.result.loser : null;
 
     const crossConflict = groupA.status !== 'none' && groupB.status !== 'none'
       ? detectPlayerConflict(groupA, groupB)
       : { severity: 'none', conflicts: [] };
     const hasConflict = games.some((g) => g.conflict.severity !== 'none')
       || (finalGame && finalGame.conflict.severity !== 'none')
+      || (thirdPlaceGame && thirdPlaceGame.conflict.severity !== 'none')
       || crossConflict.severity !== 'none';
     const hasCustomSemifinals = games.some((g) => g.isCustom);
     const allSemisReady = games.length > 1 && games.every((g) => g.left && g.right);
     const statuses = [groupA.status, groupB.status];
-    const playoffStatus = champion
-      ? `Juara Turnamen: ${champion.team.code} ${champion.team.name}`
-      : hasConflict ? 'Perlu keputusan panitia (konflik pemain)'
-        : finalGame && finalGame.left && finalGame.right ? 'Finalis siap — masukkan skor Final BO3'
-          : hasCustomSemifinals && allSemisReady ? 'Pasangan semifinal diatur panitia'
-            : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
-              : statuses.includes('none') ? 'Menunggu hasil fase grup'
-                : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
-                  : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
+    const playoffStatus = champion && (!thirdPlaceGame || thirdPlace)
+      ? `Podium Lengkap · Juara 1: ${champion.team.code} ${champion.team.name}`
+      : champion
+        ? `Juara 1: ${champion.team.code} ${champion.team.name} · Menunggu Juara 3`
+        : hasConflict ? 'Perlu keputusan panitia (konflik pemain)'
+          : finalGame && finalGame.left && finalGame.right ? 'Finalis siap — masukkan skor Final & Juara 3'
+            : hasCustomSemifinals && allSemisReady ? 'Pasangan semifinal diatur panitia'
+              : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
+                : statuses.includes('none') ? 'Menunggu hasil fase grup'
+                  : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
+                    : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
 
-    return { groupA, groupB, games, finalGame, champion, runnerUp, crossConflict, format, playoffStatus, championNote, hasCustomSemifinals };
+    return {
+      groupA, groupB, games, finalGame, thirdPlaceGame,
+      champion, runnerUp, thirdPlace, fourthPlace,
+      crossConflict, format, playoffStatus, championNote, hasCustomSemifinals,
+    };
   }
 
   BT.insights = {

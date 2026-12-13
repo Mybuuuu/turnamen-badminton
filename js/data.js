@@ -257,7 +257,7 @@
     return `${match[1]}-P-${[`${match[1]}${pair[0]}`, `${match[1]}${pair[1]}`].sort().join('-')}`;
   }
 
-  const PLAYOFF_MATCH_ID = /^PO-(?:SF[1-8]|F1|M[1-8])$/;
+  const PLAYOFF_MATCH_ID = /^PO-(?:SF[1-8]|F1|3RD|M[1-8])$/;
   const PLAYOFF_SF_ID = /^PO-SF[1-8]$/;
 
   function isPlayoffMatchId(matchId) {

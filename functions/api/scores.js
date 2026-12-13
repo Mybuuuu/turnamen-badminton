@@ -1,5 +1,5 @@
 const RULE_ID = 'bwf-15x3';
-const MATCH_ID = /^(?:[AB]-(?:R[1-5]-M[1-3]|P-[A-Za-z0-9_-]{1,160})|PO-(?:SF[1-8]|F1|M[1-8]))$/;
+const MATCH_ID = /^(?:[AB]-(?:R[1-5]-M[1-3]|P-[A-Za-z0-9_-]{1,160})|PO-(?:SF[1-8]|F1|3RD|M[1-8]))$/;
 const TEAM_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const PLAYOFF_SF_ID = /^PO-SF[1-8]$/;
 const GROUP_IDS = ['A', 'B'];

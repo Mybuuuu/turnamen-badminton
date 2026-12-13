@@ -589,6 +589,88 @@ a:hover { color: var(--accent-hover); }
   color: var(--muted); letter-spacing: 0.08em; padding: 0 4px;
 }
 
+/* ---------- Visual Podium Juara 1, 2, 3 ---------- */
+.tree-third-box { border-color: rgba(205, 133, 63, 0.45); }
+.podium-showcase {
+  margin-top: 18px; padding: 20px; border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(ellipse 65% 55% at 50% 0%, rgba(212, 245, 93, 0.08), transparent 72%),
+    var(--surface);
+}
+.podium-showcase-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; margin-bottom: 18px;
+}
+.podium-showcase-head h3 { margin: 0; font-size: 1.05rem; letter-spacing: 0.01em; }
+.podium-showcase-head p { margin: 4px 0 0; font-size: 0.84rem; }
+.podium-credit {
+  font-size: 0.72rem; font-weight: 700; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px;
+}
+.podium-stage {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px; align-items: end;
+}
+.podium-stage.is-two-step { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 680px; margin: 0 auto; }
+.podium-card {
+  display: flex; flex-direction: column; justify-content: flex-end;
+  border-radius: var(--radius-sm); overflow: hidden;
+  border: 1px solid var(--border); background: var(--bg);
+  transition: transform var(--ease), border-color var(--ease);
+}
+.podium-card.has-winner { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34); }
+.podium-top {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 16px 14px 14px; gap: 8px;
+}
+.podium-medal-badge {
+  font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--muted);
+}
+.podium-character {
+  width: 120px; height: 120px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.06), transparent 72%);
+}
+.podium-character.is-waiting { width: 96px; height: 96px; opacity: 0.8; }
+.podium-waiting-rank {
+  font-size: 1.65rem; font-weight: 900; color: var(--border-strong);
+  font-variant-numeric: tabular-nums;
+}
+.podium-team-name {
+  font-size: 0.96rem; font-weight: 800; color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+}
+.podium-team-waiting { font-size: 0.86rem; font-weight: 700; color: var(--muted); }
+.podium-score { margin: 0; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.podium-pedestal {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 12px 10px; border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.podium-number { font-size: 1.5rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.podium-title { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+
+/* Juara 1 (Emas / Lime — tertinggi) */
+.podium-rank-1 { border-color: rgba(212, 245, 93, 0.42); }
+.podium-rank-1.has-winner { border-color: var(--accent); background: linear-gradient(180deg, rgba(212, 245, 93, 0.09) 0%, var(--bg) 62%); }
+.podium-rank-1 .podium-medal-badge { background: rgba(212, 245, 93, 0.16); border-color: rgba(212, 245, 93, 0.5); color: var(--accent); }
+.podium-rank-1 .podium-pedestal { min-height: 102px; background: linear-gradient(180deg, rgba(212, 245, 93, 0.2), rgba(212, 245, 93, 0.06)); border-top-color: rgba(212, 245, 93, 0.45); }
+.podium-rank-1 .podium-number { color: var(--accent); font-size: 1.85rem; }
+
+/* Juara 2 (Perak — sedang) */
+.podium-rank-2.has-winner { border-color: rgba(203, 213, 225, 0.55); }
+.podium-rank-2 .podium-medal-badge { background: rgba(203, 213, 225, 0.14); border-color: rgba(203, 213, 225, 0.4); color: #E2E8F0; }
+.podium-rank-2 .podium-pedestal { min-height: 76px; background: linear-gradient(180deg, rgba(203, 213, 225, 0.15), rgba(203, 213, 225, 0.04)); border-top-color: rgba(203, 213, 225, 0.35); }
+.podium-rank-2 .podium-number { color: #E2E8F0; }
+
+/* Juara 3 (Perunggu — rendah) */
+.podium-rank-3.has-winner { border-color: rgba(217, 145, 84, 0.55); }
+.podium-rank-3 .podium-medal-badge { background: rgba(217, 145, 84, 0.15); border-color: rgba(217, 145, 84, 0.42); color: #F2B880; }
+.podium-rank-3 .podium-pedestal { min-height: 58px; background: linear-gradient(180deg, rgba(217, 145, 84, 0.16), rgba(217, 145, 84, 0.04)); border-top-color: rgba(217, 145, 84, 0.35); }
+.podium-rank-3 .podium-number { color: #F2B880; }
+
 /* ---------- Status & Footer ---------- */
 .status-message {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 10;
@@ -629,6 +711,12 @@ a:hover { color: var(--accent-hover); }
   .team-editor-code { grid-column: 1 / -1; padding: 0; }
   .playoff-editor-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .playoff-editor-vs { margin-top: 0; text-align: center; }
+  .podium-showcase { padding: 14px; }
+  .podium-stage, .podium-stage.is-two-step { grid-template-columns: minmax(0, 1fr); }
+  .podium-rank-1 { order: 1; }
+  .podium-rank-2 { order: 2; }
+  .podium-rank-3 { order: 3; }
+  .podium-rank-1 .podium-pedestal, .podium-rank-2 .podium-pedestal, .podium-rank-3 .podium-pedestal { min-height: 54px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

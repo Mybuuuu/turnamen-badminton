@@ -370,6 +370,7 @@ check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
     'PO-SF1': { games: [[15, 10], [15, 11]], scoring: 'bwf-15x3' },
     'PO-SF2': { games: [[12, 15], [15, 9], [15, 13]], scoring: 'bwf-15x3' },
     'PO-F1': { games: [[15, 12], [15, 13]], scoring: 'bwf-15x3' },
+    'PO-3RD': { games: [[15, 13], [15, 11]], scoring: 'bwf-15x3' },
   };
   const customBracket = buildPlayoffBracket(customStandings, customResults, customMatchups);
   check('Pasangan semifinal kustom menimpa peserta SF1 dan SF2', customBracket.hasCustomSemifinals === true
@@ -377,7 +378,15 @@ check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
     && customBracket.games[1].left.team.id === 'B2' && customBracket.games[1].right.team.id === 'B4');
   check('Pemenang semifinal kustom otomatis maju ke Final dan Juara', customBracket.finalGame.left.team.id === 'A1'
     && customBracket.finalGame.right.team.id === 'B2'
-    && customBracket.champion && customBracket.champion.team.id === 'A1');
+    && customBracket.champion && customBracket.champion.team.id === 'A1'
+    && customBracket.runnerUp && customBracket.runnerUp.team.id === 'B2');
+  check('Tim kalah semifinal otomatis masuk Perebutan Juara 3 (PO-3RD) dan menentukan Juara 3',
+    customBracket.thirdPlaceGame
+    && customBracket.thirdPlaceGame.left.team.id === 'A3'
+    && customBracket.thirdPlaceGame.right.team.id === 'B4'
+    && customBracket.thirdPlace && customBracket.thirdPlace.team.id === 'A3'
+    && customBracket.fourthPlace && customBracket.fourthPlace.team.id === 'B4');
+  check('API cleanEntry menerima skor Perebutan Juara 3 (PO-3RD)', !!api.cleanEntry('PO-3RD', { games: [[15, 13], [15, 11]], scoring: RULES.id }));
 
   // Tim WO tidak boleh masuk meski tercantum di customMatchups
   groupA.teamById.A3.wo = true;

@@ -275,6 +275,9 @@
     if (bracket.finalGame && bracket.games.length > 1 && bracket.finalGame.conflict.severity !== 'none') {
       conflicts.push(bracket.finalGame.conflict);
     }
+    if (bracket.thirdPlaceGame && bracket.thirdPlaceGame.conflict.severity !== 'none') {
+      conflicts.push(bracket.thirdPlaceGame.conflict);
+    }
     if (!conflicts.length && bracket.crossConflict && bracket.crossConflict.severity !== 'none') {
       conflicts.push(bracket.crossConflict);
     }
@@ -318,18 +321,21 @@
       </div>`;
     };
 
-    const matchBoxHtml = (game, isFinalBox) => {
+    const matchBoxHtml = (game, boxType) => {
+      const isFinalBox = boxType === 'final';
+      const isThirdBox = boxType === 'third';
       const hasConflict = game.conflict.severity === 'direct';
       const hasResult = Boolean(game.result);
       const tone = hasConflict ? 'is-conflict' : hasResult ? 'is-finished' : (game.left && game.right ? 'is-ready' : 'is-waiting');
-      const leftHint = isFinalBox ? 'SF 1' : (game.left ? `Grup ${game.left.team.groupId} #${game.left.rank}` : 'Slot 1');
-      const rightHint = isFinalBox ? 'SF 2' : (game.right ? `Grup ${game.right.team.groupId} #${game.right.rank}` : 'Slot 2');
-      const leftFallback = isFinalBox ? 'Pemenang Semifinal 1' : 'Peserta 1';
-      const rightFallback = isFinalBox ? 'Pemenang Semifinal 2' : 'Peserta 2';
+      const leftHint = isFinalBox || isThirdBox ? 'SF 1' : (game.left ? `Grup ${game.left.team.groupId} #${game.left.rank}` : 'Slot 1');
+      const rightHint = isFinalBox || isThirdBox ? 'SF 2' : (game.right ? `Grup ${game.right.team.groupId} #${game.right.rank}` : 'Slot 2');
+      const leftFallback = isFinalBox ? 'Pemenang Semifinal 1' : isThirdBox ? 'Kalah Semifinal 1' : 'Peserta 1';
+      const rightFallback = isFinalBox ? 'Pemenang Semifinal 2' : isThirdBox ? 'Kalah Semifinal 2' : 'Peserta 2';
       const pillText = hasResult
         ? `Skor ${game.result.summary.homeGames}–${game.result.summary.awayGames}`
-        : (isFinalBox ? 'BO3 · 15×3' : 'BO3');
-      return `<article class="tree-match ${isFinalBox ? 'tree-final-box' : ''} ${tone}">
+        : isFinalBox ? 'Final · BO3' : isThirdBox ? 'Juara 3 · BO3' : 'BO3';
+      const actionLabel = isFinalBox ? 'Masukkan skor Final' : isThirdBox ? 'Masukkan skor Juara 3' : 'Masukkan skor';
+      return `<article class="tree-match ${isFinalBox ? 'tree-final-box' : ''} ${isThirdBox ? 'tree-third-box' : ''} ${tone}">
         <div class="tree-match-head">
           <span class="tree-match-label">${esc(game.label)}</span>
           <span class="tree-format-pill ${hasResult || isFinalBox ? 'is-accent' : ''}">${esc(pillText)}</span>
@@ -339,7 +345,7 @@
           <div class="tree-vs-divider" aria-hidden="true"><span>VS</span></div>
           ${slotSeedRow(game.right, rightFallback, rightHint, 1, game.result)}
         </div>
-        ${hasConflict ? '<p class="tree-conflict-flag">Konflik pemain — perlu keputusan panitia</p>' : matchActionHtml(game, isFinalBox ? 'Masukkan skor Final' : 'Masukkan skor')}
+        ${hasConflict ? '<p class="tree-conflict-flag">Konflik pemain — perlu keputusan panitia</p>' : matchActionHtml(game, actionLabel)}
       </article>`;
     };
 
@@ -362,20 +368,27 @@
       <div class="tree-connector">${semiConnectorSvg}</div>
       <div class="tree-mobile-step" aria-hidden="true"><span>↓</span></div>
       <div class="tree-col tree-col-final">
-        <p class="tree-col-title">Final</p>
-        ${matchBoxHtml(bracket.finalGame, true)}
+        <p class="tree-col-title">Final &amp; Juara 3</p>
+        <div class="tree-match-stack">
+          ${matchBoxHtml(bracket.finalGame, 'final')}
+          ${bracket.thirdPlaceGame ? matchBoxHtml(bracket.thirdPlaceGame, 'third') : ''}
+        </div>
       </div>`;
 
     const champ = bracket.champion;
     const runner = bracket.runnerUp;
+    const third = bracket.thirdPlace;
     const finalScoreDetail = bracket.finalGame && bracket.finalGame.result
       ? BT.scoring.formatResult(bracket.finalGame.result.games)
+      : '';
+    const thirdScoreDetail = bracket.thirdPlaceGame && bracket.thirdPlaceGame.result
+      ? BT.scoring.formatResult(bracket.thirdPlaceGame.result.games)
       : '';
     const championColHtml = `
       <div class="tree-connector tree-connector-out">${finalConnectorSvg}</div>
       <div class="tree-mobile-step" aria-hidden="true"><span>↓</span></div>
       <div class="tree-col tree-col-champion">
-        <p class="tree-col-title">Podium</p>
+        <p class="tree-col-title">Juara</p>
         <article class="tree-champion-card ${champ ? 'has-champion' : ''}">
           <div class="tree-champion-icon" aria-hidden="true">
             <lord-icon
@@ -387,15 +400,83 @@
               style="width:52px;height:52px">
             </lord-icon>
           </div>
-          <span class="tree-champion-label">Juara Turnamen</span>
+          <span class="tree-champion-label">Juara 1 · Turnamen</span>
           ${champ
             ? `<strong class="tree-champion-winner"><span class="team-code">${esc(champ.team.code)}</span> ${esc(champ.team.name)}</strong>
                <p class="tree-champion-score">Skor Final: ${esc(finalScoreDetail)}</p>
-               ${runner ? `<p class="tree-champion-note">Runner-up: ${esc(runner.team.code)} ${esc(runner.team.name)}</p>` : ''}`
+               ${runner ? `<p class="tree-champion-note">Juara 2: ${esc(runner.team.code)} ${esc(runner.team.name)}</p>` : ''}
+               ${third ? `<p class="tree-champion-note">Juara 3: ${esc(third.team.code)} ${esc(third.team.name)}</p>` : ''}`
             : `<strong class="tree-champion-title">Menunggu Hasil Final</strong>
                <p class="tree-champion-note">${esc(bracket.championNote)}</p>`}
         </article>
       </div>`;
+
+    const podiumCardHtml = ({ rank, medal, title, row, lottieSrc, scoreText, waitingText }) => {
+      const hasWinner = Boolean(row);
+      const characterHtml = hasWinner
+        ? `<div class="podium-character" aria-hidden="true">
+            <dotlottie-wc src="${esc(lottieSrc)}" autoplay loop style="width:120px;height:120px"></dotlottie-wc>
+           </div>`
+        : `<div class="podium-character is-waiting" aria-hidden="true">
+            ${rank === 1
+              ? '<dotlottie-wc src="assets/lottie/prize-podium.lottie" autoplay loop style="width:96px;height:96px"></dotlottie-wc>'
+              : `<span class="podium-waiting-rank">#${rank}</span>`}
+           </div>`;
+      return `<article class="podium-card podium-rank-${rank} ${hasWinner ? 'has-winner' : 'is-waiting'}">
+        <div class="podium-top">
+          <span class="podium-medal-badge">${esc(medal)}</span>
+          ${characterHtml}
+          ${hasWinner
+            ? `<strong class="podium-team-name"><span class="team-code">${esc(row.team.code)}</span> ${esc(row.team.name)}</strong>
+               ${scoreText ? `<p class="podium-score">${esc(scoreText)}</p>` : ''}`
+            : `<strong class="podium-team-waiting">${esc(waitingText)}</strong>`}
+        </div>
+        <div class="podium-pedestal" aria-label="${esc(title)}">
+          <span class="podium-number">${rank}</span>
+          <span class="podium-title">${esc(title)}</span>
+        </div>
+      </article>`;
+    };
+
+    const podiumShowcaseHtml = `
+      <section class="podium-showcase" aria-label="Podium Juara 1, 2, dan 3">
+        <div class="podium-showcase-head">
+          <div>
+            <h3>Podium Juara Turnamen</h3>
+            <p class="muted">Karakter 3D selebrasi tampil otomatis saat Juara 1, Juara 2, dan Juara 3 telah ditentukan.</p>
+          </div>
+          <span class="podium-credit">Animasi: LottieFiles</span>
+        </div>
+        <div class="podium-stage ${isDirectFinal ? 'is-two-step' : ''}">
+          ${podiumCardHtml({
+            rank: 2,
+            medal: 'PERAK · JUARA 2',
+            title: 'Juara 2',
+            row: runner,
+            lottieSrc: 'assets/lottie/runnerup-astronaut.lottie',
+            scoreText: finalScoreDetail ? `Final: ${finalScoreDetail}` : '',
+            waitingText: 'Menunggu Hasil Final',
+          })}
+          ${podiumCardHtml({
+            rank: 1,
+            medal: 'EMAS · JUARA 1',
+            title: 'Juara 1',
+            row: champ,
+            lottieSrc: 'assets/lottie/champion.lottie',
+            scoreText: finalScoreDetail ? `Final: ${finalScoreDetail}` : '',
+            waitingText: 'Menunggu Juara 1',
+          })}
+          ${isDirectFinal ? '' : podiumCardHtml({
+            rank: 3,
+            medal: 'PERUNGGU · JUARA 3',
+            title: 'Juara 3',
+            row: third,
+            lottieSrc: 'assets/lottie/third-mascot.lottie',
+            scoreText: thirdScoreDetail ? `Juara 3: ${thirdScoreDetail}` : '',
+            waitingText: 'Menunggu Perebutan Juara 3',
+          })}
+        </div>
+      </section>`;
 
     const qualifierSummaryCard = (group) => {
       const badgeCls = group.status === 'confirmed' ? 'badge-leader' : group.status === 'tie' ? 'badge-tie' : group.status === 'none' ? 'badge-muted' : 'badge-provisional';
@@ -432,12 +513,13 @@
         <div class="tree-grid ${isDirectFinal ? 'is-direct-final' : ''}">
           <div class="tree-col tree-col-matches">
             <p class="tree-col-title">${isDirectFinal ? 'Final' : 'Semifinal'}</p>
-            <div class="tree-match-stack">${bracket.games.map((g) => matchBoxHtml(g, isDirectFinal)).join('')}</div>
+            <div class="tree-match-stack">${bracket.games.map((g) => matchBoxHtml(g, isDirectFinal ? 'final' : 'semi')).join('')}</div>
           </div>
           ${finalStageHtml}
           ${championColHtml}
         </div>
       </section>
+      ${podiumShowcaseHtml}
       <div class="qual-strip">
         ${qualifierSummaryCard(bracket.groupA)}
         ${qualifierSummaryCard(bracket.groupB)}
@@ -1157,7 +1239,9 @@
     }
     if (BT.data.isPlayoffMatchId(matchId)) {
       const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results, TOURNAMENT.playoffMatchups);
-      const allPlayoff = bracket.games.concat(bracket.finalGame && bracket.games.length > 1 ? [bracket.finalGame] : []);
+      const allPlayoff = bracket.games
+        .concat(bracket.finalGame && bracket.games.length > 1 ? [bracket.finalGame] : [])
+        .concat(bracket.thirdPlaceGame ? [bracket.thirdPlaceGame] : []);
       const game = allPlayoff.find((g) => g.matchId === matchId);
       if (!game || !game.canScore || !game.left || !game.right) return null;
       return {
