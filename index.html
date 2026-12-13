@@ -5,19 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Turnamen Badminton — Fase Grup</title>
   <link rel="stylesheet" href="css/styles.css">
+  <script src="https://cdn.lordicon.com/lordicon.js" defer></script>
 </head>
 <body>
   <header class="app-header">
     <div class="container header-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <!-- Shuttlecock & court emblem (gaya outline 1.5px selaras Lordicon System Outline) -->
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
-            <path d="M9.9 14.4 6.2 5.4a1.2 1.2 0 0 1 1.6-1.5L12 6l4.2-2.1a1.2 1.2 0 0 1 1.6 1.5l-3.7 9" />
-            <path d="M9 11.5h6" />
-            <path d="M4 21h16" />
-          </svg>
+          <lord-icon
+            src="assets/lordicon/lordicon-star.json"
+            trigger="loop"
+            delay="2500"
+            target=".brand"
+            colors="primary:#f3f5ef,secondary:#d4f55d"
+            style="width:36px;height:36px">
+          </lord-icon>
         </div>
         <div>
           <h1 id="tournament-name">Turnamen Badminton</h1>

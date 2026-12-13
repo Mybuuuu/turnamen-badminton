@@ -267,18 +267,160 @@
 
   function playoffBracketHtml() {
     const bracket = BT.insights.buildPlayoffBracket(state.computed);
-    const candidateList = (group) => group.status === 'none' ? '<p class="bracket-empty">Belum ada hasil grup.</p>' : group.rows.map((r) => `<div class="bracket-team">${teamHtml(r.team)}<p class="bracket-stats">Posisi ${r.rank} · ${r.points} poin</p></div>`).join('');
-    const groupCard = (group) => `<article class="bracket-card bracket-slot ${group.status === 'confirmed' ? 'is-confirmed' : group.status === 'tie' ? 'is-tie' : group.status === 'none' ? 'is-empty' : 'is-provisional'}"><div class="bracket-card-head"><span class="bracket-origin">${esc(group.group.name)}</span><span class="bracket-progress">${group.played}/${group.total} selesai</span></div><div class="bracket-badges"><span class="badge ${group.status === 'confirmed' ? 'badge-leader' : group.status === 'tie' ? 'badge-tie' : group.status === 'none' ? 'badge-muted' : 'badge-provisional'}">${group.slots} slot semifinal · ${group.status === 'confirmed' ? 'ditetapkan' : group.status === 'tie' ? 'seri di batas lolos' : group.status === 'none' ? 'menunggu hasil' : 'sementara'}</span></div>${candidateList(group)}</article>`;
-    const semiCard = (game) => {
-      const side = (row) => row ? `${esc(row.team.code)} ${esc(row.team.name)}` : 'Menunggu hasil grup';
-      const conflict = game.conflict.severity === 'direct' ? '<p class="bracket-match-status">Konflik pemain: perlu keputusan panitia.</p>' : '';
-      return `<article class="bracket-card bracket-match tone-${game.left && game.right ? 'ready' : 'waiting'}"><div class="bracket-card-head"><span class="bracket-origin">${game.label} · BO3</span></div><p class="bracket-matchup">${side(game.left)} <span class="bracket-vs">vs</span> ${side(game.right)}</p>${conflict}</article>`;
-    };
     const conflicts = bracket.games.map((g) => g.conflict).filter((c) => c.severity !== 'none');
     if (!conflicts.length && bracket.crossConflict && bracket.crossConflict.severity !== 'none') {
       conflicts.push(bracket.crossConflict);
     }
-    return `<div class="bracket-board"><div class="bracket-slots">${groupCard(bracket.groupA)}${groupCard(bracket.groupB)}</div>${conflicts.map(conflictAlertHtml).join('')}<p class="bracket-match-status">${esc(bracket.playoffStatus)}</p><div class="bracket-slots">${bracket.games.map(semiCard).join('')}</div><article class="bracket-card bracket-champion"><div class="bracket-card-head"><span class="bracket-origin">Final · BO3</span></div><p class="bracket-champion-status">${esc(bracket.championNote)}</p></article></div>`;
+
+    const slotSeedRow = (row, fallbackLabel, groupHint) => {
+      if (!row) {
+        return `<div class="tree-slot is-tbd">
+          <span class="tree-seed">${esc(groupHint)}</span>
+          <div class="tree-team-info">
+            <span class="tree-team-name">${esc(fallbackLabel)}</span>
+            <span class="tree-team-meta">Menunggu hasil fase grup</span>
+          </div>
+        </div>`;
+      }
+      const gLabel = `Grup ${row.team.groupId} #${row.rank}`;
+      const subPlayers = row.team.name !== row.team.players.join(' & ') ? ` · ${row.team.players.join(' & ')}` : '';
+      return `<div class="tree-slot is-filled">
+        <span class="tree-seed">${esc(gLabel)}</span>
+        <div class="tree-team-info">
+          <span class="tree-team-name"><span class="team-code">${esc(row.team.code)}</span> ${esc(row.team.name)}</span>
+          <span class="tree-team-meta">${row.points} poin · ${row.won}M–${row.lost}K · gim ${signed(row.gameDiff)}${esc(subPlayers)}</span>
+        </div>
+      </div>`;
+    };
+
+    const matchBoxHtml = (game) => {
+      const hasConflict = game.conflict.severity === 'direct';
+      const tone = hasConflict ? 'is-conflict' : (game.left && game.right ? 'is-ready' : 'is-waiting');
+      return `<article class="tree-match ${tone}">
+        <div class="tree-match-head">
+          <span class="tree-match-label">${esc(game.label)}</span>
+          <span class="tree-format-pill">BO3</span>
+        </div>
+        <div class="tree-match-body">
+          ${slotSeedRow(game.left, 'Peserta 1', 'Slot 1')}
+          <div class="tree-vs-divider" aria-hidden="true"><span>VS</span></div>
+          ${slotSeedRow(game.right, 'Peserta 2', 'Slot 2')}
+        </div>
+        ${hasConflict ? '<p class="tree-conflict-flag">Konflik pemain — perlu keputusan panitia</p>' : ''}
+      </article>`;
+    };
+
+    const isDirectFinal = bracket.games.length === 1;
+    const semiConnectorSvg = `
+      <svg class="tree-svg" viewBox="0 0 64 200" preserveAspectRatio="none" role="img" aria-labelledby="tree-semi-title">
+        <title id="tree-semi-title">Jalur bracket Semifinal menuju Final BO3</title>
+        <path d="M 0 48 H 28 Q 34 48 34 54 V 146 Q 34 152 28 152 H 0 M 34 100 H 64" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+        <circle cx="34" cy="100" r="3.5" fill="var(--accent)" />
+      </svg>`;
+
+    const finalConnectorSvg = `
+      <svg class="tree-svg" viewBox="0 0 48 200" preserveAspectRatio="none" role="img" aria-labelledby="tree-final-title">
+        <title id="tree-final-title">Jalur Final BO3 menuju Juara Turnamen</title>
+        <path d="M 0 100 H 48" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+        <circle cx="44" cy="100" r="3.5" fill="var(--accent)" />
+      </svg>`;
+
+    const finalStageHtml = isDirectFinal ? '' : `
+      <div class="tree-connector">${semiConnectorSvg}</div>
+      <div class="tree-mobile-step" aria-hidden="true"><span>↓</span></div>
+      <div class="tree-col tree-col-final">
+        <p class="tree-col-title">Final</p>
+        <article class="tree-match tree-final-box">
+          <div class="tree-match-head">
+            <span class="tree-match-label">Final Turnamen</span>
+            <span class="tree-format-pill is-accent">BO3 · 15×3</span>
+          </div>
+          <div class="tree-match-body">
+            <div class="tree-slot is-tbd">
+              <span class="tree-seed">SF 1</span>
+              <div class="tree-team-info">
+                <span class="tree-team-name">Pemenang Semifinal 1</span>
+                <span class="tree-team-meta">${bracket.games[0].left && bracket.games[0].right ? `${esc(bracket.games[0].left.team.code)} vs ${esc(bracket.games[0].right.team.code)}` : 'Menunggu peserta'}</span>
+              </div>
+            </div>
+            <div class="tree-vs-divider" aria-hidden="true"><span>VS</span></div>
+            <div class="tree-slot is-tbd">
+              <span class="tree-seed">SF 2</span>
+              <div class="tree-team-info">
+                <span class="tree-team-name">Pemenang Semifinal 2</span>
+                <span class="tree-team-meta">${bracket.games[1] && bracket.games[1].left && bracket.games[1].right ? `${esc(bracket.games[1].left.team.code)} vs ${esc(bracket.games[1].right.team.code)}` : 'Menunggu peserta'}</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>`;
+
+    const championColHtml = `
+      <div class="tree-connector tree-connector-out">${finalConnectorSvg}</div>
+      <div class="tree-mobile-step" aria-hidden="true"><span>↓</span></div>
+      <div class="tree-col tree-col-champion">
+        <p class="tree-col-title">Podium</p>
+        <article class="tree-champion-card">
+          <div class="tree-champion-icon" aria-hidden="true">
+            <lord-icon
+              src="assets/lordicon/lordicon-podium.json"
+              trigger="loop"
+              delay="3000"
+              target=".tree-champion-card"
+              colors="primary:#f3f5ef,secondary:#d4f55d"
+              style="width:52px;height:52px">
+            </lord-icon>
+          </div>
+          <span class="tree-champion-label">Juara Turnamen</span>
+          <strong class="tree-champion-title">Menunggu Hasil Final</strong>
+          <p class="tree-champion-note">${esc(bracket.championNote)}</p>
+        </article>
+      </div>`;
+
+    const qualifierSummaryCard = (group) => {
+      const badgeCls = group.status === 'confirmed' ? 'badge-leader' : group.status === 'tie' ? 'badge-tie' : group.status === 'none' ? 'badge-muted' : 'badge-provisional';
+      const statusText = group.status === 'confirmed' ? 'Ditetapkan' : group.status === 'tie' ? 'Seri di batas lolos' : group.status === 'none' ? 'Belum ada hasil' : 'Sementara';
+      const list = group.status === 'none'
+        ? '<p class="bracket-empty">Belum ada hasil grup.</p>'
+        : `<ul class="qual-list">${group.rows.map((r) => `
+          <li class="qual-item">
+            <span class="qual-rank">#${r.rank}</span>
+            <div class="qual-team">${teamHtml(r.team)}</div>
+            <span class="qual-stat">${r.points} poin · gim ${signed(r.gameDiff)}</span>
+          </li>`).join('')}</ul>`;
+      return `<article class="qual-card is-${esc(group.status)}">
+        <div class="qual-card-head">
+          <span class="bracket-origin">${esc(group.group.name)}</span>
+          <span class="bracket-progress">${group.played}/${group.total} partai · ${group.slots} slot</span>
+        </div>
+        <div class="bracket-badges"><span class="badge ${badgeCls}">${esc(statusText)}</span></div>
+        ${list}
+      </article>`;
+    };
+
+    const statusTone = conflicts.length ? 'is-conflict' : (bracket.groupA.status === 'tie' || bracket.groupB.status === 'tie') ? 'is-tie' : (bracket.groupA.status === 'confirmed' && bracket.groupB.status === 'confirmed') ? 'is-ready' : 'is-provisional';
+
+    return `
+      ${conflicts.map(conflictAlertHtml).join('')}
+      <div class="playoff-status-bar ${statusTone}">
+        <span class="playoff-status-dot" aria-hidden="true"></span>
+        <span class="playoff-status-text">${esc(bracket.playoffStatus)}</span>
+        <span class="playoff-format-tag">${esc(bracket.format)}</span>
+      </div>
+      <section class="playoff-stage ${isDirectFinal ? 'is-direct-final' : ''}" aria-label="Bagan visual babak Playoff">
+        <div class="tree-grid ${isDirectFinal ? 'is-direct-final' : ''}">
+          <div class="tree-col tree-col-matches">
+            <p class="tree-col-title">${isDirectFinal ? 'Final' : 'Semifinal'}</p>
+            <div class="tree-match-stack">${bracket.games.map(matchBoxHtml).join('')}</div>
+          </div>
+          ${finalStageHtml}
+          ${championColHtml}
+        </div>
+      </section>
+      <div class="qual-strip">
+        ${qualifierSummaryCard(bracket.groupA)}
+        ${qualifierSummaryCard(bracket.groupB)}
+      </div>`;
   }
   // ---------- Insight Klasemen ----------
   function insightLeaderHtml(insight) {
@@ -406,10 +548,16 @@
   }
 
   function renderPlayoffTab() {
+    const aSlots = state.computed[0] ? state.computed[0].qualifyingSlots : 1;
+    const bSlots = state.computed[1] ? state.computed[1].qualifyingSlots : 1;
+    const labelOf = (n, name) => (n === 1 ? `Juara ${name}` : `${n} tim terbaik ${name}`);
+    const note = aSlots === 1 && bSlots === 1
+      ? `${labelOf(aSlots, 'Grup A')} melawan ${labelOf(bSlots, 'Grup B')} di Final BO3.`
+      : `${labelOf(aSlots, 'Grup A')} dan ${labelOf(bSlots, 'Grup B')} bertemu di babak semifinal BO3; pemenangnya lanjut ke final.`;
     $('#main-panel-playoff').innerHTML = `
       <div class="playoff-header">
         <h2 class="section-title">Playoff Final</h2>
-        <p class="section-note">Juara Grup A dan tiga tim terbaik Grup B bertemu di semifinal BO3; pemenangnya lanjut ke final.</p>
+        <p class="section-note">${esc(note)}</p>
       </div>
       ${playoffBracketHtml()}`;
   }

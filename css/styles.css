@@ -63,9 +63,10 @@ a:hover { color: var(--accent-hover); }
 .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .brand-mark {
-  flex: none; width: 44px; height: 44px; border-radius: 10px;
+  flex: none; width: 48px; height: 48px; border-radius: 12px;
   display: grid; place-items: center;
-  background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--accent);
+  background: var(--surface-2); border: 1px solid var(--accent-border); color: var(--accent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }
 .app-header h1 {
   font-size: clamp(1.3rem, 2.4vw, 1.75rem);
@@ -128,13 +129,15 @@ a:hover { color: var(--accent-hover); }
 .summary-value small { font-size: 1rem; color: var(--muted); font-weight: 600; }
 .summary-label { color: var(--muted); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
 .sync-status {
-  display: flex; align-items: center; gap: 8px; margin-top: 10px;
-  color: var(--muted); font-size: 0.8rem;
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 12px;
+  padding: 5px 12px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--muted); font-size: 0.78rem; font-weight: 600;
 }
 .sync-status::before {
-  content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--warn);
+  content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--warn);
 }
-.sync-status[data-state="live"] { color: var(--accent); }
+.sync-status[data-state="live"] { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
 .sync-status[data-state="live"]::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .sync-status[data-state="offline"] { color: var(--muted); }
 .sync-status[data-state="offline"]::before { background: var(--muted); }
@@ -204,46 +207,147 @@ a:hover { color: var(--accent-hover); }
 .team-name { font-weight: 600; color: var(--text); }
 .team-players { color: var(--muted); font-size: 0.78rem; line-height: 1.25; }
 
-/* ---------- Playoff Final Bracket ---------- */
+/* ---------- Playoff Visual Bracket Stage ---------- */
 .playoff-header .section-note { margin-bottom: 0; }
-.bracket-board {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+.playoff-status-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 11px 16px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border);
 }
-.bracket-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; }
-.bracket-connector { height: 100%; display: flex; align-items: stretch; color: var(--border-strong); }
-.bracket-svg { width: 100%; height: 100%; display: block; }
-.bracket-mobile-arrow { display: none; justify-self: center; font-weight: 800; color: var(--muted); font-size: 1rem; padding: 4px 0; }
+.playoff-status-bar.is-ready { border-color: var(--accent-border); background: var(--surface-leader); }
+.playoff-status-bar.is-tie { border-color: var(--warn-border); background: var(--warn-soft); }
+.playoff-status-bar.is-conflict { border-color: var(--danger-border); background: var(--danger-soft); }
+.playoff-status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
+.playoff-status-bar.is-tie .playoff-status-dot { background: var(--warn); }
+.playoff-status-bar.is-conflict .playoff-status-dot { background: var(--danger); }
+.playoff-status-text { font-size: 0.9rem; font-weight: 700; color: var(--text); flex: 1; min-width: 180px; }
+.playoff-format-tag {
+  font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2); color: var(--accent); border: 1px solid var(--border-strong);
+}
 
-.bracket-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 15px 17px; box-shadow: var(--shadow); min-width: 0;
+.playoff-stage {
+  position: relative; overflow: hidden;
+  padding: 22px 20px; border-radius: var(--radius);
+  background-color: #101C17;
+  /* Aksen garis lapangan badminton halus di latar belakang bagan */
+  background-image:
+    linear-gradient(to right, transparent 49.8%, rgba(212, 245, 93, 0.07) 49.8%, rgba(212, 245, 93, 0.07) 50.2%, transparent 50.2%),
+    linear-gradient(to bottom, transparent 49.6%, rgba(212, 245, 93, 0.05) 49.6%, rgba(212, 245, 93, 0.05) 50.4%, transparent 50.4%);
+  border: 1px solid var(--border); box-shadow: var(--shadow);
 }
-.bracket-slot.is-confirmed { border-color: var(--accent-border); background: var(--surface-leader); }
-.bracket-slot.is-tie { border-color: var(--warn-border); background: var(--surface); }
-.bracket-slot.is-conflict { border-color: var(--danger-border); background: #231617; }
-.bracket-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+.playoff-stage::before {
+  content: ""; position: absolute; inset: 10px; border: 1px solid rgba(212, 245, 93, 0.08);
+  border-radius: 8px; pointer-events: none;
+}
+
+.tree-grid {
+  position: relative; z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) 56px minmax(0, 1.05fr) 44px minmax(0, 0.85fr);
+  align-items: stretch;
+}
+.tree-grid.is-direct-final {
+  grid-template-columns: minmax(0, 1.3fr) 52px minmax(0, 0.9fr);
+}
+.tree-col { display: flex; flex-direction: column; min-width: 0; }
+.tree-col-final, .tree-col-champion { justify-content: center; }
+.tree-col-title {
+  font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.09em;
+  color: var(--accent); margin-bottom: 10px; text-align: center;
+}
+.tree-match-stack { display: grid; gap: 18px; flex: 1; align-content: space-between; }
+
+.tree-connector { display: flex; align-items: stretch; padding-top: 24px; color: var(--border-strong); }
+.tree-svg { width: 100%; height: 100%; display: block; }
+.tree-mobile-step { display: none; justify-content: center; padding: 6px 0; color: var(--accent); font-weight: 800; font-size: 1.05rem; }
+
+.tree-match {
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+.tree-match.is-ready { border-color: var(--accent-border); }
+.tree-match.is-conflict { border-color: var(--danger-border); background: #231617; }
+.tree-final-box { border-color: var(--accent-border); background: #17271F; }
+
+.tree-match-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+}
+.tree-match-label { font-size: 0.76rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
+.tree-format-pill {
+  font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+}
+.tree-format-pill.is-accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+
+.tree-match-body { padding: 10px 12px; display: grid; gap: 6px; }
+.tree-slot {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 8px;
+  background: var(--bg); border: 1px solid var(--border); min-width: 0;
+}
+.tree-slot.is-filled { border-left: 3px solid var(--accent); }
+.tree-slot.is-tbd { border-style: dashed; opacity: 0.85; }
+.tree-seed {
+  flex: none; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+  padding: 3px 7px; border-radius: 5px;
+  background: var(--surface-2); color: var(--accent); border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.tree-slot.is-tbd .tree-seed { color: var(--muted); }
+.tree-team-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.tree-team-name { font-size: 0.88rem; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tree-team-meta { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tree-vs-divider {
+  display: flex; align-items: center; gap: 8px; margin: 0 4px;
+  color: var(--muted); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em;
+}
+.tree-vs-divider::before, .tree-vs-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.tree-conflict-flag {
+  margin: 0; padding: 7px 12px; font-size: 0.78rem; font-weight: 700;
+  background: var(--danger-soft); color: var(--danger); border-top: 1px solid var(--danger-border);
+}
+
+.tree-champion-card {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+  padding: 20px 16px; border-radius: 12px;
+  background: linear-gradient(180deg, #1E3124 0%, var(--surface) 100%);
+  border: 1px solid var(--accent-border);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+.tree-champion-icon {
+  width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--bg); border: 1px solid var(--accent-border); margin-bottom: 4px;
+}
+.tree-champion-label {
+  font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent);
+}
+.tree-champion-title { font-size: 1rem; font-weight: 800; color: var(--text); }
+.tree-champion-note { font-size: 0.78rem; color: var(--muted); max-width: 22ch; }
+
+/* Ringkasan Lolos per Grup di bawah bagan */
+.qual-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.qual-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.qual-card.is-confirmed { border-color: var(--accent-border); background: var(--surface-leader); }
+.qual-card.is-tie { border-color: var(--warn-border); }
+.qual-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
 .bracket-origin { font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
 .bracket-progress { font-variant-numeric: tabular-nums; }
 .bracket-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.bracket-team { margin-top: 10px; font-size: 1.06rem; font-weight: 700; }
-.bracket-stats, .bracket-note, .bracket-empty { margin-top: 5px; color: var(--muted); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
-.bracket-tie-list { margin: 8px 0 0; padding-left: 18px; font-weight: 600; display: grid; gap: 4px; }
-
-.bracket-match.tone-ready { border-color: var(--accent-border); background: var(--surface-leader); }
-.bracket-match.tone-conflict { border-color: var(--danger-border); background: #231617; }
-.bracket-match.tone-tie { border-color: var(--warn-border); }
-.bracket-matchup { margin-top: 10px; font-size: 0.92rem; font-weight: 700; color: var(--text); }
-.bracket-vs { color: var(--muted); font-weight: 600; margin: 0 3px; }
-.bracket-match-status { margin-top: 8px; font-size: 0.84rem; font-weight: 700; color: var(--accent); }
-.tone-conflict .bracket-match-status { color: var(--danger); }
-.tone-tie .bracket-match-status { color: var(--warn); }
-.tone-waiting .bracket-match-status { color: var(--muted); }
-
-.bracket-champion { border-style: dashed; border-color: var(--accent-border); background: var(--surface); }
-.bracket-champion .bracket-origin { color: var(--accent); }
-.bracket-champion-status { margin-top: 10px; font-size: 0.9rem; font-weight: 600; color: var(--text); }
+.bracket-empty { margin-top: 8px; color: var(--muted); font-size: 0.84rem; }
+.qual-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; }
+.qual-item {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.qual-rank { font-size: 0.76rem; font-weight: 800; color: var(--accent); min-width: 22px; font-variant-numeric: tabular-nums; }
+.qual-team { flex: 1; min-width: 140px; }
+.qual-stat { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- Insight Klasemen ---------- */
 .insight-card { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -319,17 +423,19 @@ a:hover { color: var(--accent-hover); }
 .criteria ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 2px; }
 
 /* ---------- Jadwal Pertandingan (Input Poin) ---------- */
-.round + .round { margin-top: 20px; }
+.round + .round { margin-top: 22px; }
 .round h4 {
   font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
-  color: var(--accent); margin-bottom: 10px;
+  color: var(--accent); margin-bottom: 12px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
 }
 .match-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .match {
   background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-sm);
-  padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  padding: 13px 14px; display: flex; flex-direction: column; gap: 9px;
   transition: border-color var(--ease), background-color var(--ease);
 }
+.match-actions { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 4px; }
 .match:hover { border-color: var(--border-strong); }
 .match.is-done {
   border-style: solid; border-color: var(--border-strong);
@@ -440,13 +546,13 @@ a:hover { color: var(--accent-hover); }
 }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .match-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main-panel .insight-stats { grid-template-columns: minmax(0, 1fr); }
-  .bracket-board { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .bracket-slots { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .bracket-connector { display: none; }
-  .bracket-mobile-arrow { display: block; }
+  .tree-grid, .tree-grid.is-direct-final { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .tree-connector { display: none; }
+  .tree-mobile-step { display: flex; }
+  .qual-strip { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .container { padding: 0 14px; }
