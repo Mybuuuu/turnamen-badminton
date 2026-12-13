@@ -289,6 +289,8 @@ a:hover { color: var(--accent-hover); }
   background: var(--bg); border: 1px solid var(--border); min-width: 0;
 }
 .tree-slot.is-filled { border-left: 3px solid var(--accent); }
+.tree-slot.is-winner { background: var(--surface-leader); border-color: var(--accent-border); }
+.tree-slot.is-loser { opacity: 0.72; }
 .tree-slot.is-tbd { border-style: dashed; opacity: 0.85; }
 .tree-seed {
   flex: none; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
@@ -297,9 +299,27 @@ a:hover { color: var(--accent-hover); }
   white-space: nowrap;
 }
 .tree-slot.is-tbd .tree-seed { color: var(--muted); }
-.tree-team-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.tree-team-info { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
 .tree-team-name { font-size: 0.88rem; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tree-team-meta { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tree-scores { margin-left: auto; }
+.tree-match-foot {
+  display: flex; justify-content: flex-end;
+  padding: 8px 12px 10px; border-top: 1px solid var(--border); background: rgba(0, 0, 0, 0.14);
+}
+.tree-match.is-finished { border-color: var(--accent-border); }
+.tree-champion-card.has-champion {
+  background: linear-gradient(180deg, #243C29 0%, #15241B 100%);
+  border-color: var(--accent);
+  box-shadow: 0 12px 32px rgba(212, 245, 93, 0.14);
+}
+.tree-champion-winner {
+  font-size: 1.08rem; font-weight: 800; color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
+}
+.tree-champion-score {
+  font-size: 0.8rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums;
+}
 .tree-vs-divider {
   display: flex; align-items: center; gap: 8px; margin: 0 4px;
   color: var(--muted); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em;
@@ -564,6 +584,8 @@ a:hover { color: var(--accent-hover); }
   .score-grid { grid-template-columns: 74px 1fr 1fr; }
   .header-actions { width: 100%; }
   .header-actions .btn { flex: 1; }
+  .tree-slot { flex-wrap: wrap; }
+  .tree-scores { width: 100%; justify-content: flex-end; padding-top: 4px; border-top: 1px dashed var(--border); }
   .team-dialog form { padding: 16px; }
   .team-editor-row { grid-template-columns: 1fr 1fr; gap: 8px; }
   .team-editor-code { grid-column: 1 / -1; padding: 0; }

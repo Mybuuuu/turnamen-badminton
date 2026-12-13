@@ -254,6 +254,12 @@
     return `${match[1]}-P-${[`${match[1]}${pair[0]}`, `${match[1]}${pair[1]}`].sort().join('-')}`;
   }
 
+  const PLAYOFF_MATCH_ID = /^PO-(?:SF[1-8]|F1|M[1-8])$/;
+
+  function isPlayoffMatchId(matchId) {
+    return PLAYOFF_MATCH_ID.test(String(matchId || ''));
+  }
+
   function getTeam(teamId) {
     for (const group of TOURNAMENT.groups) {
       if (group.teamById[teamId]) return group.teamById[teamId];
@@ -261,5 +267,5 @@
     return null;
   }
 
-  BT.data = { TOURNAMENT, ROUND_TEMPLATE, MAX_ROUNDS, getGroup, findMatch, getTeam, setTeams, rebuildSchedule, legacyMatchId, applyRoundAssignments, getRoundConflicts, autoAssignRounds };
+  BT.data = { TOURNAMENT, ROUND_TEMPLATE, MAX_ROUNDS, getGroup, findMatch, isPlayoffMatchId, getTeam, setTeams, rebuildSchedule, legacyMatchId, applyRoundAssignments, getRoundConflicts, autoAssignRounds };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

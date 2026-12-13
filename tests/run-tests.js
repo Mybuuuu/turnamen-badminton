@@ -317,6 +317,22 @@ check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
   check('API cleanGroups: pengaturan 2 grup valid diterima', !!api.cleanGroups(sampleGroups));
   check('API cleanGroups: grup dengan kurang dari 2 tim ditolak', !api.cleanGroups({ A: { qualifyingSlots: 1, teams: [sampleGroups.A.teams[0]] }, B: sampleGroups.B }));
   check('API cleanGroups: ID tim duplikat ditolak', !api.cleanGroups({ A: { qualifyingSlots: 1, teams: [sampleGroups.A.teams[0], sampleGroups.A.teams[0]] }, B: sampleGroups.B }));
+  check('API cleanEntry: skor playoff PO-SF1 2-1 diterima', !!api.cleanEntry('PO-SF1', { games: [[15, 12], [13, 15], [15, 10]], scoring: RULES.id }));
+  check('API cleanEntry: skor playoff PO-F1 2-0 diterima', !!api.cleanEntry('PO-F1', { games: [[15, 11], [16, 14]], scoring: RULES.id }));
+
+  // 6. Uji alur skor Playoff: Semifinal -> Final -> Juara Turnamen (tidak mengubah klasemen grup)
+  const poRes = Object.assign({}, fullOk, {
+    'PO-SF1': { games: [[15, 11], [15, 10]], scoring: RULES.id }, // A1 menang atas B3
+    'PO-SF2': { games: [[12, 15], [15, 13], [15, 12]], scoring: RULES.id }, // B1 menang 2-1 atas B2
+    'PO-F1': { games: [[15, 13], [16, 14]], scoring: RULES.id }, // A1 menang Final atas B1
+  });
+  const stWithPo = computeAll(TOURNAMENT, poRes);
+  const brChamp = buildPlayoffBracket(stWithPo, poRes);
+  check('Playoff skor tidak mengubah jumlah pertandingan klasemen grup', stWithPo[0].played === 15 && stWithPo[1].played === 15);
+  check('Playoff Semifinal menentukan finalis A1 vs B1',
+    brChamp.finalGame.left.teamId === 'A1' && brChamp.finalGame.right.teamId === 'B1' && brChamp.finalGame.canScore);
+  check('Playoff Final menentukan Juara Turnamen A1 dan Runner-up B1',
+    brChamp.champion && brChamp.champion.teamId === 'A1' && brChamp.runnerUp && brChamp.runnerUp.teamId === 'B1');
 
   console.log(`\n${passed} lulus, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

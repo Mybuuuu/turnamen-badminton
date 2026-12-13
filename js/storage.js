@@ -68,8 +68,9 @@
     Object.keys(saved).forEach((matchId) => {
       const entry = saved[matchId];
       let currentId = matchId;
-      if (!BT.data.findMatch(currentId)) currentId = BT.data.legacyMatchId(matchId) || matchId;
-      if (!BT.data.findMatch(currentId)) { out.unknown[matchId] = entry; return; }
+      const isPlayoff = BT.data.isPlayoffMatchId && BT.data.isPlayoffMatchId(currentId);
+      if (!isPlayoff && !BT.data.findMatch(currentId)) currentId = BT.data.legacyMatchId(matchId) || matchId;
+      if (!isPlayoff && !BT.data.findMatch(currentId)) { out.unknown[matchId] = entry; return; }
       const current = entry && entry.scoring === BT.scoring.RULES.id && BT.scoring.isValidGames(entry.games);
       if (current) {
         out.results[currentId] = { games: entry.games, scoring: entry.scoring, updatedAt: entry.updatedAt || null };

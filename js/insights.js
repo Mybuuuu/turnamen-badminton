@@ -181,8 +181,21 @@
     };
   }
 
-  function buildPlayoffBracket(standings) {
+  function resolvePlayoffGameResult(matchId, left, right, conflict, results) {
+    const canScore = Boolean(left && right && (!conflict || conflict.severity !== 'direct'));
+    const entry = results && results[matchId];
+    if (!canScore || !entry || !BT.scoring.isValidGames(entry.games)) {
+      return { canScore, result: null };
+    }
+    const summary = BT.scoring.summarizeGames(entry.games);
+    const winner = summary.winner === 'home' ? left : right;
+    const loser = summary.winner === 'home' ? right : left;
+    return { canScore, result: { games: entry.games, summary, winner, loser } };
+  }
+
+  function buildPlayoffBracket(standings, results) {
     const [a, b] = standings;
+    const scoreMap = results || {};
     const toCandidates = (standing) => ({ group: standing.group, played: standing.played,
       total: standing.total, slots: standing.qualifiers.slots, status: standing.qualifiers.status,
       rows: standing.qualifiers.rows });
@@ -199,23 +212,23 @@
     let format = 'Semifinal & Final · BO3';
     let championNote = 'Pemenang kedua semifinal bertemu di final.';
     if (aSlots === 1 && bSlots === 1) {
-      rawGames = [{ id: 'F1', label: 'Final', left: ranked(a, 1), right: ranked(b, 1) }];
+      rawGames = [{ id: 'F1', matchId: 'PO-F1', label: 'Final', left: ranked(a, 1), right: ranked(b, 1) }];
       format = 'Final · BO3';
       championNote = 'Pemenang partai final menjadi Juara Turnamen.';
     } else if (aSlots === 1 && bSlots === 3) {
       rawGames = [
-        { id: 'SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 3) },
-        { id: 'SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(b, 2) },
+        { id: 'SF1', matchId: 'PO-SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 3) },
+        { id: 'SF2', matchId: 'PO-SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(b, 2) },
       ];
     } else if (aSlots === 3 && bSlots === 1) {
       rawGames = [
-        { id: 'SF1', label: 'Semifinal 1', left: ranked(b, 1), right: ranked(a, 3) },
-        { id: 'SF2', label: 'Semifinal 2', left: ranked(a, 1), right: ranked(a, 2) },
+        { id: 'SF1', matchId: 'PO-SF1', label: 'Semifinal 1', left: ranked(b, 1), right: ranked(a, 3) },
+        { id: 'SF2', matchId: 'PO-SF2', label: 'Semifinal 2', left: ranked(a, 1), right: ranked(a, 2) },
       ];
     } else if (aSlots === 2 && bSlots === 2) {
       rawGames = [
-        { id: 'SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 2) },
-        { id: 'SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(a, 2) },
+        { id: 'SF1', matchId: 'PO-SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 2) },
+        { id: 'SF2', matchId: 'PO-SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(a, 2) },
       ];
     } else {
       const pool = [];
@@ -225,8 +238,9 @@
       rawGames = [];
       for (let i = 0; i < matchCount; i++) {
         rawGames.push({
-          id: `PO${i + 1}`,
-          label: matchCount === 1 ? 'Final' : `Playoff ${i + 1}`,
+          id: matchCount === 1 ? 'F1' : `SF${i + 1}`,
+          matchId: matchCount === 1 ? 'PO-F1' : `PO-SF${i + 1}`,
+          label: matchCount === 1 ? 'Final' : `Semifinal ${i + 1}`,
           left: pool[i] || null,
           right: pool[pool.length - 1 - i] || null,
         });
@@ -241,20 +255,53 @@
       const conflict = game.left && game.right
         ? detectPlayerConflict({ rows: [game.left] }, { rows: [game.right] })
         : { severity: 'none', conflicts: [] };
-      return Object.assign(game, { conflict });
+      const resolved = resolvePlayoffGameResult(game.matchId, game.left, game.right, conflict, scoreMap);
+      return Object.assign(game, { conflict, canScore: resolved.canScore, result: resolved.result });
     });
+
+    // Final: jika 1+1, game pertama adalah Final; jika Semifinal, pemenang SF1 vs pemenang SF2.
+    let finalGame;
+    if (games.length === 1) {
+      finalGame = games[0];
+    } else {
+      const fLeft = games[0] && games[0].result ? games[0].result.winner : null;
+      const fRight = games[1] && games[1].result ? games[1].result.winner : null;
+      const fConflict = fLeft && fRight
+        ? detectPlayerConflict({ rows: [fLeft] }, { rows: [fRight] })
+        : { severity: 'none', conflicts: [] };
+      const fResolved = resolvePlayoffGameResult('PO-F1', fLeft, fRight, fConflict, scoreMap);
+      finalGame = {
+        id: 'F1',
+        matchId: 'PO-F1',
+        label: 'Final Turnamen',
+        left: fLeft,
+        right: fRight,
+        conflict: fConflict,
+        canScore: fResolved.canScore,
+        result: fResolved.result,
+      };
+    }
+
+    const champion = finalGame && finalGame.result ? finalGame.result.winner : null;
+    const runnerUp = finalGame && finalGame.result ? finalGame.result.loser : null;
 
     const crossConflict = groupA.status !== 'none' && groupB.status !== 'none'
       ? detectPlayerConflict(groupA, groupB)
       : { severity: 'none', conflicts: [] };
-    const hasConflict = games.some((g) => g.conflict.severity !== 'none') || crossConflict.severity !== 'none';
+    const hasConflict = games.some((g) => g.conflict.severity !== 'none')
+      || (finalGame && finalGame.conflict.severity !== 'none')
+      || crossConflict.severity !== 'none';
     const statuses = [groupA.status, groupB.status];
-    const playoffStatus = hasConflict ? 'Perlu keputusan panitia (konflik pemain)'
-      : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
-        : statuses.includes('none') ? 'Menunggu hasil fase grup'
-          : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
-            : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
-    return { groupA, groupB, games, crossConflict, format, playoffStatus, championNote };
+    const playoffStatus = champion
+      ? `Juara Turnamen: ${champion.team.code} ${champion.team.name}`
+      : hasConflict ? 'Perlu keputusan panitia (konflik pemain)'
+        : finalGame && finalGame.left && finalGame.right ? 'Finalis siap — masukkan skor Final BO3'
+          : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
+            : statuses.includes('none') ? 'Menunggu hasil fase grup'
+              : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
+                : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
+
+    return { groupA, groupB, games, finalGame, champion, runnerUp, crossConflict, format, playoffStatus, championNote };
   }
 
   BT.insights = {

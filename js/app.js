@@ -266,47 +266,76 @@
   }
 
   function playoffBracketHtml() {
-    const bracket = BT.insights.buildPlayoffBracket(state.computed);
+    const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results);
     const conflicts = bracket.games.map((g) => g.conflict).filter((c) => c.severity !== 'none');
+    if (bracket.finalGame && bracket.games.length > 1 && bracket.finalGame.conflict.severity !== 'none') {
+      conflicts.push(bracket.finalGame.conflict);
+    }
     if (!conflicts.length && bracket.crossConflict && bracket.crossConflict.severity !== 'none') {
       conflicts.push(bracket.crossConflict);
     }
 
-    const slotSeedRow = (row, fallbackLabel, groupHint) => {
+    const editIcon = '<svg class="inline-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M15.5127 2.92663C16.1961 2.24321 17.3039 2.24321 17.9873 2.92663L21.0732 6.01256C21.7565 6.69599 21.7566 7.80382 21.0732 8.48717L8.78027 20.7801C8.63963 20.9207 8.44886 20.9999 8.25 20.9999H3.75C3.33586 20.9999 3.00012 20.664 3 20.2499V15.7499C3 15.551 3.07914 15.3602 3.21973 15.2196L15.5127 2.92663ZM4.5 16.0604V19.4999H7.93945L17.0645 10.3749L13.625 6.93542L4.5 16.0604ZM16.9268 3.98717C16.8291 3.88954 16.6709 3.88954 16.5732 3.98717L14.6855 5.87487L18.125 9.31432L20.0127 7.42663C20.1102 7.32905 20.1101 7.17075 20.0127 7.07311L16.9268 3.98717Z"/></svg>';
+
+    const slotSeedRow = (row, fallbackLabel, groupHint, sideIndex, gameResult) => {
       if (!row) {
         return `<div class="tree-slot is-tbd">
           <span class="tree-seed">${esc(groupHint)}</span>
           <div class="tree-team-info">
             <span class="tree-team-name">${esc(fallbackLabel)}</span>
-            <span class="tree-team-meta">Menunggu hasil fase grup</span>
+            <span class="tree-team-meta">Menunggu pemenang sebelumnya</span>
           </div>
         </div>`;
       }
-      const gLabel = `Grup ${row.team.groupId} #${row.rank}`;
+      const gLabel = groupHint || `Grup ${row.team.groupId} #${row.rank}`;
       const subPlayers = row.team.name !== row.team.players.join(' & ') ? ` · ${row.team.players.join(' & ')}` : '';
-      return `<div class="tree-slot is-filled">
+      const isWinner = gameResult && ((sideIndex === 0 && gameResult.summary.winner === 'home') || (sideIndex === 1 && gameResult.summary.winner === 'away'));
+      const isLoser = gameResult && !isWinner;
+      const scoresHtml = gameResult
+        ? `<span class="match-scores tree-scores">${gameResult.games.map((g) => `<span class="game-score ${g[sideIndex] > g[1 - sideIndex] ? 'won' : ''}">${g[sideIndex]}</span>`).join('')}<span class="games-total ${isWinner ? 'won' : ''}">${sideIndex === 0 ? gameResult.summary.homeGames : gameResult.summary.awayGames}</span></span>`
+        : '';
+      return `<div class="tree-slot is-filled ${isWinner ? 'is-winner' : ''} ${isLoser ? 'is-loser' : ''}">
         <span class="tree-seed">${esc(gLabel)}</span>
         <div class="tree-team-info">
           <span class="tree-team-name"><span class="team-code">${esc(row.team.code)}</span> ${esc(row.team.name)}</span>
           <span class="tree-team-meta">${row.points} poin · ${row.won}M–${row.lost}K · gim ${signed(row.gameDiff)}${esc(subPlayers)}</span>
         </div>
+        ${scoresHtml}
       </div>`;
     };
 
-    const matchBoxHtml = (game) => {
+    const matchActionHtml = (game, labelText) => {
+      if (!game.canScore) return '';
+      const hasScore = Boolean(game.result);
+      return `<div class="tree-match-foot">
+        <button type="button" class="btn ${hasScore ? 'btn-secondary' : 'btn-primary'} btn-small" data-action="edit-score" data-match="${esc(game.matchId)}">
+          ${hasScore ? editIcon : ''}<span>${hasScore ? 'Edit skor' : labelText}</span>
+        </button>
+      </div>`;
+    };
+
+    const matchBoxHtml = (game, isFinalBox) => {
       const hasConflict = game.conflict.severity === 'direct';
-      const tone = hasConflict ? 'is-conflict' : (game.left && game.right ? 'is-ready' : 'is-waiting');
-      return `<article class="tree-match ${tone}">
+      const hasResult = Boolean(game.result);
+      const tone = hasConflict ? 'is-conflict' : hasResult ? 'is-finished' : (game.left && game.right ? 'is-ready' : 'is-waiting');
+      const leftHint = isFinalBox ? 'SF 1' : (game.left ? `Grup ${game.left.team.groupId} #${game.left.rank}` : 'Slot 1');
+      const rightHint = isFinalBox ? 'SF 2' : (game.right ? `Grup ${game.right.team.groupId} #${game.right.rank}` : 'Slot 2');
+      const leftFallback = isFinalBox ? 'Pemenang Semifinal 1' : 'Peserta 1';
+      const rightFallback = isFinalBox ? 'Pemenang Semifinal 2' : 'Peserta 2';
+      const pillText = hasResult
+        ? `Skor ${game.result.summary.homeGames}–${game.result.summary.awayGames}`
+        : (isFinalBox ? 'BO3 · 15×3' : 'BO3');
+      return `<article class="tree-match ${isFinalBox ? 'tree-final-box' : ''} ${tone}">
         <div class="tree-match-head">
           <span class="tree-match-label">${esc(game.label)}</span>
-          <span class="tree-format-pill">BO3</span>
+          <span class="tree-format-pill ${hasResult || isFinalBox ? 'is-accent' : ''}">${esc(pillText)}</span>
         </div>
         <div class="tree-match-body">
-          ${slotSeedRow(game.left, 'Peserta 1', 'Slot 1')}
+          ${slotSeedRow(game.left, leftFallback, leftHint, 0, game.result)}
           <div class="tree-vs-divider" aria-hidden="true"><span>VS</span></div>
-          ${slotSeedRow(game.right, 'Peserta 2', 'Slot 2')}
+          ${slotSeedRow(game.right, rightFallback, rightHint, 1, game.result)}
         </div>
-        ${hasConflict ? '<p class="tree-conflict-flag">Konflik pemain — perlu keputusan panitia</p>' : ''}
+        ${hasConflict ? '<p class="tree-conflict-flag">Konflik pemain — perlu keputusan panitia</p>' : matchActionHtml(game, isFinalBox ? 'Masukkan skor Final' : 'Masukkan skor')}
       </article>`;
     };
 
@@ -330,37 +359,20 @@
       <div class="tree-mobile-step" aria-hidden="true"><span>↓</span></div>
       <div class="tree-col tree-col-final">
         <p class="tree-col-title">Final</p>
-        <article class="tree-match tree-final-box">
-          <div class="tree-match-head">
-            <span class="tree-match-label">Final Turnamen</span>
-            <span class="tree-format-pill is-accent">BO3 · 15×3</span>
-          </div>
-          <div class="tree-match-body">
-            <div class="tree-slot is-tbd">
-              <span class="tree-seed">SF 1</span>
-              <div class="tree-team-info">
-                <span class="tree-team-name">Pemenang Semifinal 1</span>
-                <span class="tree-team-meta">${bracket.games[0].left && bracket.games[0].right ? `${esc(bracket.games[0].left.team.code)} vs ${esc(bracket.games[0].right.team.code)}` : 'Menunggu peserta'}</span>
-              </div>
-            </div>
-            <div class="tree-vs-divider" aria-hidden="true"><span>VS</span></div>
-            <div class="tree-slot is-tbd">
-              <span class="tree-seed">SF 2</span>
-              <div class="tree-team-info">
-                <span class="tree-team-name">Pemenang Semifinal 2</span>
-                <span class="tree-team-meta">${bracket.games[1] && bracket.games[1].left && bracket.games[1].right ? `${esc(bracket.games[1].left.team.code)} vs ${esc(bracket.games[1].right.team.code)}` : 'Menunggu peserta'}</span>
-              </div>
-            </div>
-          </div>
-        </article>
+        ${matchBoxHtml(bracket.finalGame, true)}
       </div>`;
 
+    const champ = bracket.champion;
+    const runner = bracket.runnerUp;
+    const finalScoreDetail = bracket.finalGame && bracket.finalGame.result
+      ? BT.scoring.formatResult(bracket.finalGame.result.games)
+      : '';
     const championColHtml = `
       <div class="tree-connector tree-connector-out">${finalConnectorSvg}</div>
       <div class="tree-mobile-step" aria-hidden="true"><span>↓</span></div>
       <div class="tree-col tree-col-champion">
         <p class="tree-col-title">Podium</p>
-        <article class="tree-champion-card">
+        <article class="tree-champion-card ${champ ? 'has-champion' : ''}">
           <div class="tree-champion-icon" aria-hidden="true">
             <lord-icon
               src="assets/lordicon/lordicon-podium.json"
@@ -372,8 +384,12 @@
             </lord-icon>
           </div>
           <span class="tree-champion-label">Juara Turnamen</span>
-          <strong class="tree-champion-title">Menunggu Hasil Final</strong>
-          <p class="tree-champion-note">${esc(bracket.championNote)}</p>
+          ${champ
+            ? `<strong class="tree-champion-winner"><span class="team-code">${esc(champ.team.code)}</span> ${esc(champ.team.name)}</strong>
+               <p class="tree-champion-score">Skor Final: ${esc(finalScoreDetail)}</p>
+               ${runner ? `<p class="tree-champion-note">Runner-up: ${esc(runner.team.code)} ${esc(runner.team.name)}</p>` : ''}`
+            : `<strong class="tree-champion-title">Menunggu Hasil Final</strong>
+               <p class="tree-champion-note">${esc(bracket.championNote)}</p>`}
         </article>
       </div>`;
 
@@ -398,7 +414,7 @@
       </article>`;
     };
 
-    const statusTone = conflicts.length ? 'is-conflict' : (bracket.groupA.status === 'tie' || bracket.groupB.status === 'tie') ? 'is-tie' : (bracket.groupA.status === 'confirmed' && bracket.groupB.status === 'confirmed') ? 'is-ready' : 'is-provisional';
+    const statusTone = champ ? 'is-ready' : conflicts.length ? 'is-conflict' : (bracket.groupA.status === 'tie' || bracket.groupB.status === 'tie') ? 'is-tie' : (bracket.groupA.status === 'confirmed' && bracket.groupB.status === 'confirmed') ? 'is-ready' : 'is-provisional';
 
     return `
       ${conflicts.map(conflictAlertHtml).join('')}
@@ -411,7 +427,7 @@
         <div class="tree-grid ${isDirectFinal ? 'is-direct-final' : ''}">
           <div class="tree-col tree-col-matches">
             <p class="tree-col-title">${isDirectFinal ? 'Final' : 'Semifinal'}</p>
-            <div class="tree-match-stack">${bracket.games.map(matchBoxHtml).join('')}</div>
+            <div class="tree-match-stack">${bracket.games.map((g) => matchBoxHtml(g, isDirectFinal)).join('')}</div>
           </div>
           ${finalStageHtml}
           ${championColHtml}
@@ -900,8 +916,9 @@
       }
       const remoteResults = {};
       Object.keys(snapshot.results || {}).forEach((matchId) => {
-        const id = BT.data.findMatch(matchId) ? matchId : (BT.data.legacyMatchId(matchId) || matchId);
-        if (BT.data.findMatch(id)) remoteResults[id] = snapshot.results[matchId];
+        const isPlayoff = BT.data.isPlayoffMatchId(matchId);
+        const id = isPlayoff || BT.data.findMatch(matchId) ? matchId : (BT.data.legacyMatchId(matchId) || matchId);
+        if (isPlayoff || BT.data.findMatch(id)) remoteResults[id] = snapshot.results[matchId];
       });
       const merged = Object.assign({}, remoteResults);
       pendingRemoteMatches.forEach((entry, matchId) => {
@@ -1078,12 +1095,41 @@
     return games;
   }
 
+  function resolveEditableMatch(matchId) {
+    if (!matchId) return null;
+    const groupMatch = BT.data.findMatch(matchId);
+    if (groupMatch) {
+      const group = BT.data.getGroup(groupMatch.groupId);
+      return {
+        id: groupMatch.id,
+        isPlayoff: false,
+        home: group.teamById[groupMatch.homeId],
+        away: group.teamById[groupMatch.awayId],
+        meta: `${group.name} · Ronde ${groupMatch.round} · Partai ${groupMatch.number}`,
+        label: `Partai ${groupMatch.number} ${group.name}`,
+      };
+    }
+    if (BT.data.isPlayoffMatchId(matchId)) {
+      const bracket = BT.insights.buildPlayoffBracket(state.computed, state.results);
+      const allPlayoff = bracket.games.concat(bracket.finalGame && bracket.games.length > 1 ? [bracket.finalGame] : []);
+      const game = allPlayoff.find((g) => g.matchId === matchId);
+      if (!game || !game.canScore || !game.left || !game.right) return null;
+      return {
+        id: game.matchId,
+        isPlayoff: true,
+        home: game.left.team,
+        away: game.right.team,
+        meta: `Playoff · ${game.label} · BO3`,
+        label: `Playoff ${game.label}`,
+      };
+    }
+    return null;
+  }
+
   function openScoreForm(matchId) {
-    const match = BT.data.findMatch(matchId);
-    if (!match) return;
-    const group = BT.data.getGroup(match.groupId);
-    const home = group.teamById[match.homeId];
-    const away = group.teamById[match.awayId];
+    const info = resolveEditableMatch(matchId);
+    if (!info) return;
+    const { home, away } = info;
     const entry = state.results[matchId];
     const legacy = !entry ? state.legacy[matchId] : null;
     // Skor lama hanya ditampilkan untuk diperiksa; tidak tersimpan sebagai 15×3 sebelum panitia menekan Simpan.
@@ -1099,7 +1145,7 @@
       ? `Hasil lama tersimpan dengan aturan 21 poin: ${formatRawGames(legacy.games)}. Skor ini belum dihitung. ` +
         'Periksa dan ubah menjadi skor 15×3 yang benar, lalu tekan Simpan — atau hapus hasil lama.'
       : '';
-    $('#score-meta').textContent = `${group.name} · Ronde ${match.round} · Partai ${match.number}`;
+    $('#score-meta').textContent = info.meta;
     $('#score-home-head').innerHTML = teamHtml(home);
     $('#score-away-head').innerHTML = teamHtml(away);
 
@@ -1130,9 +1176,8 @@
 
   /** Petunjuk langsung: apakah Gim 3 diperlukan, dan siapa pemenangnya. */
   function updateLiveStatus() {
-    const match = BT.data.findMatch(state.editingMatchId);
-    if (!match) return;
-    const group = BT.data.getGroup(match.groupId);
+    const info = resolveEditableMatch(state.editingMatchId);
+    if (!info) return;
     const raw = readRawGames();
     const result = validateMatch(raw);
 
@@ -1156,7 +1201,7 @@
     const live = $('#score-live');
     if (result.ok) {
       const s = result.summary;
-      const winner = group.teamById[s.winner === 'home' ? match.homeId : match.awayId];
+      const winner = s.winner === 'home' ? info.home : info.away;
       live.textContent = `Pemenang: ${winner.name} (${Math.max(s.homeGames, s.awayGames)}–${Math.min(s.homeGames, s.awayGames)} gim)`;
       live.className = 'live-status ok';
     } else {
@@ -1190,28 +1235,28 @@
       if (firstInvalid) firstInvalid.focus();
       return;
     }
-    const match = BT.data.findMatch(state.editingMatchId);
-    const isEdit = !!state.results[match.id] || !!state.legacy[match.id];
-    state.results[match.id] = { games: result.games, scoring: BT.scoring.RULES.id, updatedAt: new Date().toISOString() };
-    delete state.legacy[match.id]; // hasil lama digantikan oleh skor 15×3 yang dikonfirmasi panitia
+    const info = resolveEditableMatch(state.editingMatchId);
+    if (!info) return;
+    const isEdit = !!state.results[info.id] || !!state.legacy[info.id];
+    state.results[info.id] = { games: result.games, scoring: BT.scoring.RULES.id, updatedAt: new Date().toISOString() };
+    delete state.legacy[info.id]; // hasil lama digantikan oleh skor 15×3 yang dikonfirmasi panitia
     persist();
-    publishRemoteMatch(match.id);
+    publishRemoteMatch(info.id);
     closeScoreForm();
     render();
-    showStatus(`Hasil Partai ${match.number} ${BT.data.getGroup(match.groupId).name} ${isEdit ? 'diperbarui' : 'disimpan'}. Klasemen telah diperbarui.`);
+    showStatus(`Hasil ${info.label} ${isEdit ? 'diperbarui' : 'disimpan'}. ${info.isPlayoff ? 'Bagan playoff diperbarui.' : 'Klasemen telah diperbarui.'}`);
   });
 
   $('#score-cancel').addEventListener('click', closeScoreForm);
   scoreDialog.addEventListener('cancel', () => { state.editingMatchId = null; });
 
   async function deleteResult(matchId, closeForm) {
-    const match = BT.data.findMatch(matchId);
-    if (!match) return;
-    const group = BT.data.getGroup(match.groupId);
+    const info = resolveEditableMatch(matchId);
+    if (!info) return;
     const isLegacy = !state.results[matchId] && !!state.legacy[matchId];
     const ok = await confirmAction({
       title: isLegacy ? 'Hapus hasil lama?' : 'Hapus hasil pertandingan?',
-      message: `${isLegacy ? 'Hasil lama' : 'Hasil'} ${group.teamById[match.homeId].name} vs ${group.teamById[match.awayId].name} akan dihapus dan pertandingan kembali berstatus “Belum dimainkan”.`,
+      message: `${isLegacy ? 'Hasil lama' : 'Hasil'} ${info.home.name} vs ${info.away.name} akan dihapus dan pertandingan kembali berstatus “Belum dimainkan”.`,
       confirmLabel: isLegacy ? 'Hapus hasil lama' : 'Hapus hasil',
     });
     if (!ok) return;
@@ -1221,7 +1266,7 @@
     removeRemoteMatch(matchId);
     if (closeForm) closeScoreForm();
     render();
-    showStatus(`Hasil Partai ${match.number} ${group.name} dihapus. Klasemen telah diperbarui.`);
+    showStatus(`Hasil ${info.label} dihapus. ${info.isPlayoff ? 'Bagan playoff diperbarui.' : 'Klasemen telah diperbarui.'}`);
   }
 
   $('#score-delete').addEventListener('click', () => deleteResult(state.editingMatchId, true));
