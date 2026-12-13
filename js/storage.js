@@ -138,7 +138,7 @@
         qualifyingSlots: Number(group.qualifyingSlots),
         roundAssignments: group.roundAssignments && typeof group.roundAssignments === 'object' ? group.roundAssignments : {},
         teams: group.teams.map((team) => ({
-          id: String(team.id), code: String(team.code || team.id), name: String(team.name).trim(), players: team.players.map((p) => String(p).trim()),
+          id: String(team.id), code: String(team.code || team.id), name: String(team.name).trim(), players: team.players.map((p) => String(p).trim()), wo: Boolean(team.wo),
         })),
       };
       if (clean[groupId].teams.some((t) => !t.id || !t.name || t.name.length > 48 || t.players.length !== 2 || t.players.some((p) => !p || p.length > 32))) delete clean[groupId];

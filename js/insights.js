@@ -55,7 +55,8 @@
       return { status: 'empty', text: 'Belum tersedia (belum ada hasil pertandingan).' };
     }
     // Hanya perhitungkan tim yang sudah bertanding agar tim dengan 0–0 tidak dianggap tertinggi saat selisih maksimal = 0.
-    const playedRows = standing.rows.filter((r) => r.played > 0);
+    const playedRows = standing.rows.filter((r) => !r.wo && r.played > 0);
+    if (!playedRows.length) return { status: 'empty', text: 'Belum tersedia.' };
     const maxDiff = Math.max(...playedRows.map((r) => r.pointDiff));
     const bestRows = playedRows.filter((r) => r.pointDiff === maxDiff);
     return { status: 'ready', maxDiff, rows: bestRows };
@@ -82,13 +83,14 @@
   }
 
   function buildGroupInsight(standing) {
-    const scaleMax = Math.max(...standing.rows.map((r) => r.points), 0);
+    const scaleMax = Math.max(...standing.rows.filter((r) => !r.wo).map((r) => r.points), 0);
     const bars = standing.rows.map((row) => ({
       row,
-      rankLabel: (row.status === 'tie' || row.status === 'unplayed') ? `${row.rank}=` : String(row.rank),
-      widthPct: scaleMax > 0 ? Math.round((row.points / scaleMax) * 100) : 0,
-      isLeader: row.rank === 1 && row.status !== 'tie' && row.status !== 'unplayed',
-      isTiedTop: row.rank === 1 && row.status === 'tie',
+      rankLabel: row.wo ? 'WO' : (row.status === 'tie' || row.status === 'unplayed') ? `${row.rank}=` : String(row.rank),
+      widthPct: row.wo ? 0 : (scaleMax > 0 ? Math.round((row.points / scaleMax) * 100) : 0),
+      isLeader: !row.wo && row.rank === 1 && row.status !== 'tie' && row.status !== 'unplayed',
+      isTiedTop: !row.wo && row.rank === 1 && row.status === 'tie',
+      isWo: Boolean(row.wo),
     }));
 
     return {

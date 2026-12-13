@@ -432,6 +432,11 @@ a:hover { color: var(--accent-hover); }
 .standings th.col-pos, .standings th.col-team { background: var(--surface-2); }
 .standings tr.row-leader td { background: var(--surface-leader); }
 .standings tr.row-leader td.col-pos { box-shadow: inset 3px 0 0 var(--accent); color: var(--accent); }
+.standings tr.row-wo td { background: #1E1617; opacity: 0.78; }
+.standings tr.row-wo td.col-pos { box-shadow: inset 3px 0 0 var(--danger); color: var(--danger); }
+.pos-wo { font-size: 0.75rem; font-weight: 800; color: var(--danger); }
+.bar-row.is-wo { opacity: 0.7; }
+.bar-points.is-wo { color: var(--danger); font-size: 0.78rem; }
 .col-points { font-weight: 800; font-size: 0.98rem; color: var(--text); }
 .row-leader .col-points { color: var(--accent); }
 .pos-shared { color: var(--warn); margin-left: 1px; }
@@ -467,6 +472,11 @@ a:hover { color: var(--accent-hover); }
 .match-status { font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.72rem; }
 .match-status.done { background: var(--accent-soft); color: var(--accent); }
 .match-status.legacy { background: var(--warn-soft); color: var(--warn); }
+.match.is-wo { border-left-color: var(--warn); }
+.match-status.wo { background: var(--danger-soft); color: var(--danger); }
+.wo-side-tag { font-size: 0.72rem; font-weight: 700; color: var(--danger); padding: 1px 6px; border-radius: 4px; background: var(--danger-soft); }
+.match-side.is-wo-team .team-name { text-decoration: line-through; color: var(--muted); }
+.match-wo-note { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
 .match-legacy-note { font-size: 0.78rem; color: var(--warn); margin-top: 2px; }
 .match-side { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.92rem; }
 .match-side .team-name { font-weight: 500; color: var(--muted); }
@@ -502,7 +512,11 @@ a:hover { color: var(--accent-hover); }
 .team-editor-group legend { padding: 0 6px; color: var(--accent); font-weight: 800; }
 .team-editor-controls { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
 .team-editor-controls label { display: grid; gap: 5px; color: var(--muted); font-size: 0.78rem; font-weight: 700; }
-.team-editor-row { display: grid; grid-template-columns: 42px repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.team-editor-row { display: grid; grid-template-columns: 42px repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; padding: 6px 8px; border-radius: 8px; }
+.team-editor-row.is-wo { background: var(--danger-soft); border: 1px solid var(--danger-border); }
+.team-editor-row-actions { display: flex; gap: 6px; align-items: center; }
+.btn-wo-active { background: var(--danger-solid); color: #fff; border-color: var(--danger-solid); }
+.btn-wo-active:hover { background: #B83228; }
 .team-editor-code { color: var(--muted); font-size: 0.82rem; font-weight: 800; padding-bottom: 12px; }
 .team-editor-row label { display: grid; gap: 5px; color: var(--muted); font-size: 0.78rem; font-weight: 700; }
 .team-editor-row label span { color: var(--muted); font-weight: 500; }
@@ -521,7 +535,7 @@ a:hover { color: var(--accent-hover); }
 .team-round-input { min-height: 36px; padding: 5px 7px; }
 .notice-clear { background: var(--surface-leader); color: var(--accent); border: 1px solid var(--accent-border); padding: 10px 12px; font-size: 0.84rem; }
 .round-conflict-list { display: grid; gap: 4px; margin: 7px 0; padding-left: 18px; }
-@media (max-width: 700px) { .team-editor-row { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); } .team-editor-row label:first-of-type { grid-column: 2 / -1; } .team-editor-row > button { grid-column: 2 / -1; justify-self: start; } }
+@media (max-width: 700px) { .team-editor-row { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); } .team-editor-row label:first-of-type { grid-column: 2 / -1; } .team-editor-row-actions { grid-column: 2 / -1; justify-self: start; } }
 @media (max-width: 700px) { .team-round-list { grid-template-columns: minmax(0, 1fr); } }
 .dialog-small p { margin-top: 10px; color: var(--muted); font-size: 0.92rem; }
 .dialog-meta { color: var(--accent); font-size: 0.84rem; font-weight: 700; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }

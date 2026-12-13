@@ -55,6 +55,7 @@
       groupId: def.id,
       players: players.slice(),
       name: players.join(' & '),
+      wo: false,
     }));
 
     const teamById = {};
@@ -112,6 +113,7 @@
     group.teams = teams.map((item, index) => ({
       id: String(item.id), code: String(item.code || item.id), seed: index + 1, groupId,
       name: String(item.name || '').trim(), players: item.players.map((p) => String(p).trim()),
+      wo: Boolean(item.wo),
     }));
     if (new Set(group.teams.map((t) => t.id)).size !== group.teams.length || group.teams.some((t) => !t.id || !t.name || t.players.some((p) => !p))) return false;
     group.qualifyingSlots = Math.max(1, Math.min(group.teams.length, Number(qualifyingSlots) || 1));

@@ -334,6 +334,26 @@ check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
   check('Playoff Final menentukan Juara Turnamen A1 dan Runner-up B1',
     brChamp.champion && brChamp.champion.teamId === 'A1' && brChamp.runnerUp && brChamp.runnerUp.teamId === 'B1');
 
+  // 7. Uji sistem tim WO / gugur otomatis
+  groupA.teamById.A1.wo = true; // A1 dinyatakan WO meski sebelumnya unggul 15 poin!
+  const stWithWo = computeAll(TOURNAMENT, fullOk);
+  const aWoRow = stWithWo[0].rows.find((r) => r.teamId === 'A1');
+  const aNextLeader = stWithWo[0].rows[0];
+  check('Tim WO ditempatkan di bawah, status wo, rank null', aWoRow.wo === true && aWoRow.status === 'wo' && aWoRow.rank === null);
+  check('Tim WO gugur & tidak lolos playoff meski punya poin tinggi',
+    aNextLeader.teamId === 'A2' && !stWithWo[0].qualifiers.rows.some((r) => r.teamId === 'A1'));
+  // Uji partai belum dimainkan melawan tim WO otomatis menjadi Menang WO 2-0 (3 poin)
+  const stEmptyWithWo = computeGroupStandings(groupA, {});
+  const a2AgainstWo = stEmptyWithWo.rows.find((r) => r.teamId === 'A2');
+  check('Lawan tim WO pada partai belum dimainkan otomatis menang WO (3 poin, 2-0 gim)',
+    stEmptyWithWo.played === 5 && a2AgainstWo.points === 3 && a2AgainstWo.gamesWon === 2 && a2AgainstWo.gamesLost === 0);
+  // Uji API cleanGroups menjaga status wo
+  const woSample = JSON.parse(JSON.stringify(sampleGroups));
+  woSample.A.teams[0].wo = true;
+  const cleanedWo = api.cleanGroups(woSample);
+  check('API cleanGroups menyimpan flag wo=true dengan benar', cleanedWo && cleanedWo.A.teams[0].wo === true && cleanedWo.A.teams[1].wo === false);
+  groupA.teamById.A1.wo = false; // pulihkan
+
   console.log(`\n${passed} lulus, ${failed} gagal`);
   process.exit(failed ? 1 : 0);
 })();

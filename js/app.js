@@ -168,7 +168,7 @@
           <button type="button" class="btn btn-secondary btn-small" data-add-team="${esc(group.id)}">Tambah tim</button>
         </div>
         ${group.teams.map((team) => `
-          <div class="team-editor-row" data-team-id="${esc(team.id)}">
+          <div class="team-editor-row ${team.wo ? 'is-wo' : ''}" data-team-id="${esc(team.id)}" data-team-wo="${team.wo ? '1' : '0'}">
             <div class="team-editor-code">${esc(team.code)}</div>
             <label>Nama tim <span>(opsional)</span>
               <input class="team-editor-input" name="team-name-${esc(team.id)}" data-team-field="name" data-team="${esc(team.id)}" maxlength="48" value="${esc(team.name !== team.players.join(' & ') ? team.name : '')}" placeholder="${esc(team.players.join(' & '))}">
@@ -179,7 +179,10 @@
             <label>Pemain 2
               <input class="team-editor-input" name="player-2-${esc(team.id)}" data-team-field="player-1" data-team="${esc(team.id)}" maxlength="32" required value="${esc(team.players[1])}">
             </label>
-            <button type="button" class="btn btn-secondary btn-small" data-remove-team="${esc(team.id)}" aria-label="Hapus tim ${esc(team.name)}">Hapus</button>
+            <div class="team-editor-row-actions">
+              <button type="button" class="btn btn-small ${team.wo ? 'btn-wo-active' : 'btn-secondary'}" data-toggle-wo="${esc(team.id)}" aria-pressed="${Boolean(team.wo)}">${team.wo ? 'WO · Gugur' : 'Tandai WO'}</button>
+              <button type="button" class="btn btn-secondary btn-small" data-remove-team="${esc(team.id)}" aria-label="Hapus tim ${esc(team.name)}">Hapus</button>
+            </div>
           </div>`).join('')}
         <details class="team-editor-rounds">
           <summary>Atur ronde pertandingan (${group.matches.length} partai)</summary>
@@ -474,12 +477,15 @@
     const items = insight.bars.map((b) => {
       const r = b.row;
       const barCls = b.isLeader ? 'is-leader' : b.isTiedTop ? 'is-tie' : '';
-      const aria = `Posisi ${b.rankLabel}, ${r.team.code} ${r.team.name}: ${r.points} poin klasemen`;
-      return `<li class="bar-row" aria-label="${esc(aria)}">
+      const ptsLabel = b.isWo ? 'WO · Gugur' : `${r.points} poin`;
+      const aria = b.isWo
+        ? `${r.team.code} ${r.team.name}: kalah WO dan gugur`
+        : `Posisi ${b.rankLabel}, ${r.team.code} ${r.team.name}: ${r.points} poin klasemen`;
+      return `<li class="bar-row ${b.isWo ? 'is-wo' : ''}" aria-label="${esc(aria)}">
         <div class="bar-meta">
           <span class="bar-rank">${esc(b.rankLabel)}</span>
           ${teamHtml(r.team)}
-          <span class="bar-points">${r.points} poin</span>
+          <span class="bar-points ${b.isWo ? 'is-wo' : ''}">${ptsLabel}</span>
         </div>
         <div class="bar-track" aria-hidden="true">
           <div class="bar-fill ${barCls}" style="width: ${b.widthPct}%"></div>
@@ -580,6 +586,10 @@
 
   function statusBadges(row, standing) {
     const badges = [];
+    if (row.wo) {
+      badges.push('<span class="badge badge-conflict">WO — Gugur</span>');
+      return `<div class="badges">${badges.join('')}</div>`;
+    }
     if (row.rank === 1 && row.status !== 'tie' && row.status !== 'unplayed') {
       badges.push(`<span class="badge badge-leader">Calon juara grup / calon finalis${standing.complete ? '' : ' (sementara)'}</span>`);
     }
@@ -592,9 +602,12 @@
     const head = ['Posisi', 'Tim', 'Main', 'Menang', 'Kalah', 'Gim menang', 'Gim kalah', 'Selisih gim',
       'Poin reli didapat', 'Poin reli kebobolan', 'Selisih poin reli', 'Poin klasemen'];
     const rows = standing.rows.map((r) => {
-      const leader = r.rank === 1 && r.status !== 'tie' && r.status !== 'unplayed';
-      return `<tr class="${leader ? 'row-leader' : ''}">
-        <td class="col-pos">${r.rank}${r.status === 'tie' || r.status === 'unplayed' ? '<span class="pos-shared" title="Posisi sama">=</span>' : ''}</td>
+      const leader = !r.wo && r.rank === 1 && r.status !== 'tie' && r.status !== 'unplayed';
+      const posCell = r.wo
+        ? '<span class="pos-wo">WO</span>'
+        : `${r.rank}${r.status === 'tie' || r.status === 'unplayed' ? '<span class="pos-shared" title="Posisi sama">=</span>' : ''}`;
+      return `<tr class="${leader ? 'row-leader' : r.wo ? 'row-wo' : ''}">
+        <td class="col-pos">${posCell}</td>
         <td class="col-team">${teamHtml(r.team)}${statusBadges(r, standing)}</td>
         <td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td>
         <td>${r.gamesWon}</td><td>${r.gamesLost}</td><td>${signed(r.gameDiff)}</td>
@@ -632,26 +645,34 @@
     const home = group.teamById[match.homeId];
     const away = group.teamById[match.awayId];
     const entry = state.results[match.id];
+    const eff = BT.standings.getEffectiveMatchResult(match, group, state.results);
     const s = entry ? summarizeGames(entry.games) : null;
+    const isWo = Boolean(eff && eff.wo);
 
     const sideRow = (team, sideIndex) => {
-      const isWinner = s && ((sideIndex === 0 && s.winner === 'home') || (sideIndex === 1 && s.winner === 'away'));
+      const isWinner = eff && ((sideIndex === 0 && eff.winner === 'home') || (sideIndex === 1 && eff.winner === 'away'));
       const gameCells = s
         ? entry.games.map((g) => {
           const won = g[sideIndex] > g[1 - sideIndex];
           return `<span class="game-score ${won ? 'won' : ''}">${g[sideIndex]}</span>`;
         }).join('')
+        : (isWo && team.wo ? '<span class="wo-side-tag">Kalah WO</span>' : '');
+      const total = eff && !eff.doubleWo
+        ? `<span class="games-total ${isWinner ? 'won' : ''}">${sideIndex === 0 ? eff.homeGames : eff.awayGames}</span>`
         : '';
-      const total = s ? `<span class="games-total ${isWinner ? 'won' : ''}">${sideIndex === 0 ? s.homeGames : s.awayGames}</span>` : '';
-      return `<div class="match-side ${isWinner ? 'is-winner' : ''}">${teamHtml(team)}<span class="match-scores">${gameCells}${total}</span></div>`;
+      return `<div class="match-side ${isWinner ? 'is-winner' : ''} ${team.wo ? 'is-wo-team' : ''}">${teamHtml(team)}<span class="match-scores">${gameCells}${total}</span></div>`;
     };
 
-    const legacy = !s && state.legacy[match.id];
+    const legacy = !s && !isWo && state.legacy[match.id];
     const status = s
       ? `<span class="match-status done">Skor akhir ${s.homeGames}–${s.awayGames}</span>`
-      : legacy
-        ? '<span class="match-status legacy">Hasil lama perlu ditinjau</span>'
-        : '<span class="match-status">Belum dimainkan</span>';
+      : isWo
+        ? (eff.doubleWo
+          ? '<span class="match-status wo">Kedua tim WO</span>'
+          : `<span class="match-status done">Menang WO ${eff.homeGames}–${eff.awayGames}</span>`)
+        : legacy
+          ? '<span class="match-status legacy">Hasil lama perlu ditinjau</span>'
+          : '<span class="match-status">Belum dimainkan</span>';
     const legacyNote = legacy
       ? `<p class="match-legacy-note">Skor tersimpan (aturan lama): ${esc(formatRawGames(legacy.games))}. Tidak dihitung di klasemen.</p>`
       : '';
@@ -659,16 +680,17 @@
       ? '<svg class="inline-icon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M15.5127 2.92663C16.1961 2.24321 17.3039 2.24321 17.9873 2.92663L21.0732 6.01256C21.7565 6.69599 21.7566 7.80382 21.0732 8.48717L8.78027 20.7801C8.63963 20.9207 8.44886 20.9999 8.25 20.9999H3.75C3.33586 20.9999 3.00012 20.664 3 20.2499V15.7499C3 15.551 3.07914 15.3602 3.21973 15.2196L15.5127 2.92663ZM4.5 16.0604V19.4999H7.93945L17.0645 10.3749L13.625 6.93542L4.5 16.0604ZM16.9268 3.98717C16.8291 3.88954 16.6709 3.88954 16.5732 3.98717L14.6855 5.87487L18.125 9.31432L20.0127 7.42663C20.1102 7.32905 20.1101 7.17075 20.0127 7.07311L16.9268 3.98717Z"/></svg>'
       : '';
     const buttonLabel = s ? 'Edit skor' : legacy ? 'Masukkan ulang skor' : 'Masukkan skor';
+    const actionHtml = isWo
+      ? '<span class="match-wo-note">Otomatis WO (tim gugur)</span>'
+      : `<button type="button" class="btn ${s ? 'btn-secondary' : 'btn-primary'} btn-small" data-action="edit-score" data-match="${match.id}">
+          ${editIcon}<span>${buttonLabel}</span></button>`;
 
-    return `<article class="match ${s ? 'is-done' : ''} ${legacy ? 'is-legacy' : ''}">
+    return `<article class="match ${s || isWo ? 'is-done' : ''} ${isWo ? 'is-wo' : ''} ${legacy ? 'is-legacy' : ''}">
       <div class="match-meta"><span>Partai ${match.number}</span>${status}</div>
       ${sideRow(home, 0)}
       ${sideRow(away, 1)}
       ${legacyNote}
-      <div class="match-actions">
-        <button type="button" class="btn ${s ? 'btn-secondary' : 'btn-primary'} btn-small" data-action="edit-score" data-match="${match.id}">
-          ${editIcon}<span>${buttonLabel}</span></button>
-      </div>
+      <div class="match-actions">${actionHtml}</div>
     </article>`;
   }
 
@@ -813,7 +835,7 @@
     return Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, {
       qualifyingSlots: g.qualifyingSlots,
       roundAssignments: g.roundAssignments || {},
-      teams: g.teams.map((t) => ({ id: t.id, code: t.code || t.id, name: t.name, players: t.players.slice() })),
+      teams: g.teams.map((t) => ({ id: t.id, code: t.code || t.id, name: t.name, players: t.players.slice(), wo: Boolean(t.wo) })),
     }]));
   }
 
@@ -995,9 +1017,20 @@
 
   teamForm.addEventListener('click', (e) => {
     const autoRounds = e.target.closest('[data-auto-rounds]');
+    const toggleWo = e.target.closest('[data-toggle-wo]');
     const add = e.target.closest('[data-add-team]');
     const remove = e.target.closest('[data-remove-team]');
     if (autoRounds) { autoArrangeEditorRounds(); return; }
+    if (toggleWo) {
+      const row = toggleWo.closest('.team-editor-row');
+      const nextWo = row.dataset.teamWo !== '1';
+      row.dataset.teamWo = nextWo ? '1' : '0';
+      row.classList.toggle('is-wo', nextWo);
+      toggleWo.setAttribute('aria-pressed', String(nextWo));
+      toggleWo.className = `btn btn-small ${nextWo ? 'btn-wo-active' : 'btn-secondary'}`;
+      toggleWo.textContent = nextWo ? 'WO · Gugur' : 'Tandai WO';
+      return;
+    }
     if (add) {
       const group = BT.data.getGroup(add.dataset.addTeam);
       const fieldset = add.closest('fieldset');
@@ -1007,12 +1040,15 @@
       while ($$('.team-editor-code', fieldset).some((el) => el.textContent.trim() === `${group.id}${n}`)) n++;
       const id = `${group.id}-N${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
       const row = document.createElement('div');
-      row.className = 'team-editor-row'; row.dataset.teamId = id;
+      row.className = 'team-editor-row'; row.dataset.teamId = id; row.dataset.teamWo = '0';
       row.innerHTML = `<div class="team-editor-code">${group.id}${n}</div>
         <label>Nama tim <span>(opsional)</span><input class="team-editor-input" data-team-field="name" data-team="${id}" maxlength="48" placeholder="Nama tim"></label>
         <label>Pemain 1<input class="team-editor-input" data-team-field="player-0" data-team="${id}" maxlength="32" required></label>
         <label>Pemain 2<input class="team-editor-input" data-team-field="player-1" data-team="${id}" maxlength="32" required></label>
-        <button type="button" class="btn btn-secondary btn-small" data-remove-team="${id}">Hapus</button>`;
+        <div class="team-editor-row-actions">
+          <button type="button" class="btn btn-secondary btn-small" data-toggle-wo="${id}" aria-pressed="false">Tandai WO</button>
+          <button type="button" class="btn btn-secondary btn-small" data-remove-team="${id}">Hapus</button>
+        </div>`;
       fieldset.appendChild(row);
       const slots = $(`[data-qualifying-slots="${group.id}"]`);
       const option = document.createElement('option'); option.value = String(currentCount + 1); option.textContent = `${option.value} tim`; slots.appendChild(option);
@@ -1052,7 +1088,7 @@
           if (!input.checkValidity() && !firstInvalid) firstInvalid = input;
         });
         const players = playerInputs.map((input) => input.value.trim());
-        updates[group.id].teams.push({ id, code: $('.team-editor-code', row).textContent.trim(), name: nameInput.value.trim() || players.join(' & '), players, groupId: group.id, seed: index + 1 });
+        updates[group.id].teams.push({ id, code: $('.team-editor-code', row).textContent.trim(), name: nameInput.value.trim() || players.join(' & '), players, groupId: group.id, seed: index + 1, wo: row.dataset.teamWo === '1' });
       });
     });
     if (firstInvalid) { firstInvalid.reportValidity(); firstInvalid.focus(); return; }

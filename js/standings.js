@@ -39,6 +39,26 @@
     return BT.scoring.summarizeGames(entry.games);
   }
 
+  /** Ringkasan hasil pertandingan (manual atau otomatis WO bila salah satu tim gugur). */
+  function getEffectiveMatchResult(match, group, results) {
+    const manual = getMatchSummary(match, results);
+    if (manual) return Object.assign({}, manual, { wo: false, doubleWo: false });
+    const home = group && group.teamById && group.teamById[match.homeId];
+    const away = group && group.teamById && group.teamById[match.awayId];
+    const homeWo = Boolean(home && home.wo);
+    const awayWo = Boolean(away && away.wo);
+    if (homeWo && awayWo) {
+      return { homeGames: 0, awayGames: 0, homePoints: 0, awayPoints: 0, winner: null, wo: true, doubleWo: true };
+    }
+    if (homeWo) {
+      return { homeGames: 0, awayGames: 2, homePoints: 0, awayPoints: 0, winner: 'away', wo: true, doubleWo: false };
+    }
+    if (awayWo) {
+      return { homeGames: 2, awayGames: 0, homePoints: 0, awayPoints: 0, winner: 'home', wo: true, doubleWo: false };
+    }
+    return null;
+  }
+
   function applyResult(row, gamesWon, gamesLost, pointsFor, pointsAgainst, isWinner) {
     row.played++;
     row.gamesWon += gamesWon;
@@ -106,9 +126,10 @@
 
     let played = 0;
     group.matches.forEach((m) => {
-      const s = getMatchSummary(m, results);
+      const s = getEffectiveMatchResult(m, group, results);
       if (!s) return; // pertandingan tanpa hasil tidak dihitung
       played++;
+      if (s.doubleWo) return;
       applyResult(rowById[m.homeId], s.homeGames, s.awayGames, s.homePoints, s.awayPoints, s.winner === 'home');
       applyResult(rowById[m.awayId], s.awayGames, s.homeGames, s.awayPoints, s.homePoints, s.winner === 'away');
     });
@@ -117,38 +138,47 @@
     rows.forEach((r) => {
       r.gameDiff = r.gamesWon - r.gamesLost;
       r.pointDiff = r.pointsFor - r.pointsAgainst;
+      r.wo = Boolean(r.team.wo);
     });
 
-    rows.sort((a, b) => compareMain(a, b) || a.seed - b.seed);
-    const ordered = [];
+    const activeRows = rows.filter((r) => !r.wo);
+    const woRows = rows.filter((r) => r.wo).sort((a, b) => a.seed - b.seed);
+    woRows.forEach((r) => {
+      r.rank = null;
+      r.status = 'wo';
+    });
+
+    activeRows.sort((a, b) => compareMain(a, b) || a.seed - b.seed);
+    const orderedActive = [];
     let i = 0;
-    while (i < rows.length) {
+    while (i < activeRows.length) {
       let j = i;
-      while (j + 1 < rows.length && compareMain(rows[i], rows[j + 1]) === 0) j++;
-      ordered.push(...resolveCluster(rows.slice(i, j + 1), group, results, i + 1));
+      while (j + 1 < activeRows.length && compareMain(activeRows[i], activeRows[j + 1]) === 0) j++;
+      orderedActive.push(...resolveCluster(activeRows.slice(i, j + 1), group, results, i + 1));
       i = j + 1;
     }
 
+    const ordered = orderedActive.concat(woRows);
     const total = group.matches.length;
     const complete = played === total;
-    const leaders = ordered.filter((r) => r.rank === 1);
+    const leaders = orderedActive.filter((r) => r.rank === 1);
 
     let finalist;
-    if (played === 0) finalist = { status: 'none', rows: [] };
+    if (played === 0 || !leaders.length) finalist = { status: 'none', rows: [] };
     else if (leaders.length > 1) finalist = { status: 'tie', rows: leaders };
     else finalist = { status: complete ? 'champion' : 'leader', rows: leaders, row: leaders[0] };
 
-    const qualifyingSlots = Math.min(group.qualifyingSlots || 1, ordered.length);
-    const qualifiers = ordered.filter((r) => r.rank <= qualifyingSlots);
-    const qualificationTie = qualifiers.length !== qualifyingSlots;
+    const qualifyingSlots = Math.min(group.qualifyingSlots || 1, orderedActive.length);
+    const qualifiers = orderedActive.filter((r) => r.rank <= qualifyingSlots);
+    const qualificationTie = qualifyingSlots > 0 && qualifiers.length !== qualifyingSlots;
     return { group, rows: ordered, played, total, complete, finalist, qualifyingSlots,
       qualifiers: { rows: qualifiers, slots: qualifyingSlots,
-        status: played === 0 ? 'none' : qualificationTie ? 'tie' : complete ? 'confirmed' : 'provisional' } };
+        status: played === 0 || qualifyingSlots === 0 ? 'none' : qualificationTie ? 'tie' : complete ? 'confirmed' : 'provisional' } };
   }
 
   function computeAll(tournament, results) {
     return tournament.groups.map((g) => computeGroupStandings(g, results));
   }
 
-  BT.standings = { POINTS, computeGroupStandings, computeAll, getMatchSummary };
+  BT.standings = { POINTS, computeGroupStandings, computeAll, getMatchSummary, getEffectiveMatchResult };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

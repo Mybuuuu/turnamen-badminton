@@ -56,7 +56,7 @@ function cleanGroups(groups) {
       const players = team.players.map((p) => String(p || '').trim());
       if (players.some((p) => !p || p.length > 32)) return null;
       seenIds.add(id);
-      teams.push({ id, code, name, players });
+      teams.push({ id, code, name, players, wo: Boolean(team.wo) });
     }
     const rawSlots = Number(group.qualifyingSlots);
     const qualifyingSlots = Number.isInteger(rawSlots) && rawSlots >= 1 && rawSlots <= teams.length ? rawSlots : 1;
