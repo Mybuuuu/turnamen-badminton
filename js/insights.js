@@ -192,22 +192,69 @@
       const rows = standing.rows.filter((r) => r.rank === rank);
       return rows.length === 1 && standing.qualifiers.rows.includes(rows[0]) ? rows[0] : null;
     };
-    const games = [
-      { id: 'SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 3) },
-      { id: 'SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(b, 2) },
-    ].map((game) => {
+
+    const aSlots = groupA.slots;
+    const bSlots = groupB.slots;
+    let rawGames;
+    let format = 'Semifinal & Final · BO3';
+    let championNote = 'Pemenang kedua semifinal bertemu di final.';
+    if (aSlots === 1 && bSlots === 1) {
+      rawGames = [{ id: 'F1', label: 'Final', left: ranked(a, 1), right: ranked(b, 1) }];
+      format = 'Final · BO3';
+      championNote = 'Pemenang partai final menjadi Juara Turnamen.';
+    } else if (aSlots === 1 && bSlots === 3) {
+      rawGames = [
+        { id: 'SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 3) },
+        { id: 'SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(b, 2) },
+      ];
+    } else if (aSlots === 3 && bSlots === 1) {
+      rawGames = [
+        { id: 'SF1', label: 'Semifinal 1', left: ranked(b, 1), right: ranked(a, 3) },
+        { id: 'SF2', label: 'Semifinal 2', left: ranked(a, 1), right: ranked(a, 2) },
+      ];
+    } else if (aSlots === 2 && bSlots === 2) {
+      rawGames = [
+        { id: 'SF1', label: 'Semifinal 1', left: ranked(a, 1), right: ranked(b, 2) },
+        { id: 'SF2', label: 'Semifinal 2', left: ranked(b, 1), right: ranked(a, 2) },
+      ];
+    } else {
+      const pool = [];
+      for (let i = 1; i <= aSlots; i++) pool.push(ranked(a, i));
+      for (let i = 1; i <= bSlots; i++) pool.push(ranked(b, i));
+      const matchCount = Math.max(1, Math.floor(pool.length / 2));
+      rawGames = [];
+      for (let i = 0; i < matchCount; i++) {
+        rawGames.push({
+          id: `PO${i + 1}`,
+          label: matchCount === 1 ? 'Final' : `Playoff ${i + 1}`,
+          left: pool[i] || null,
+          right: pool[pool.length - 1 - i] || null,
+        });
+      }
+      if (matchCount === 1) {
+        format = 'Final · BO3';
+        championNote = 'Pemenang partai final menjadi Juara Turnamen.';
+      }
+    }
+
+    const games = rawGames.map((game) => {
       const conflict = game.left && game.right
         ? detectPlayerConflict({ rows: [game.left] }, { rows: [game.right] })
         : { severity: 'none', conflicts: [] };
       return Object.assign(game, { conflict });
     });
+
+    const crossConflict = groupA.status !== 'none' && groupB.status !== 'none'
+      ? detectPlayerConflict(groupA, groupB)
+      : { severity: 'none', conflicts: [] };
+    const hasConflict = games.some((g) => g.conflict.severity !== 'none') || crossConflict.severity !== 'none';
     const statuses = [groupA.status, groupB.status];
-    const playoffStatus = games.some((g) => g.conflict.severity === 'direct') ? 'Perlu keputusan panitia (konflik pemain)'
+    const playoffStatus = hasConflict ? 'Perlu keputusan panitia (konflik pemain)'
       : statuses.includes('tie') ? 'Menunggu keputusan panitia untuk posisi lolos'
         : statuses.includes('none') ? 'Menunggu hasil fase grup'
-          : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan' : 'Peserta semifinal ditetapkan';
-    return { groupA, groupB, games, format: 'Semifinal & Final · BO3', playoffStatus,
-      championNote: 'Pemenang kedua semifinal bertemu di final.' };
+          : statuses.includes('provisional') ? 'Peserta sementara — fase grup berjalan'
+            : rawGames.length === 1 ? 'Finalis ditetapkan' : 'Peserta semifinal ditetapkan';
+    return { groupA, groupB, games, crossConflict, format, playoffStatus, championNote };
   }
 
   BT.insights = {

@@ -24,11 +24,17 @@ function cleanEntry(matchId, entry) {
   if (!MATCH_ID.test(matchId) || !entry || entry.scoring !== RULE_ID) return null;
   const games = entry.games;
   if (!Array.isArray(games) || games.length < 2 || games.length > 3 || !games.every(validGame)) return null;
-  const wins = [0, 0];
-  games.forEach(([a, b]) => { wins[a > b ? 0 : 1]++; });
-  if (Math.max(...wins) !== 2 || games.length !== (wins.includes(2) ? 2 : 3)) return null;
+  let homeWins = 0;
+  let awayWins = 0;
+  for (let i = 0; i < games.length; i++) {
+    if (homeWins === 2 || awayWins === 2) return null;
+    if (games[i][0] > games[i][1]) homeWins++; else awayWins++;
+  }
+  if (homeWins !== 2 && awayWins !== 2) return null;
   return { games, scoring: RULE_ID };
 }
+
+export { validGame, cleanEntry };
 
 function requireDatabase(env) {
   return env && env.TOURNAMENT_DB;
@@ -63,6 +69,10 @@ export async function onRequestPost({ request, env }) {
   if (body.action !== 'initialize' || !body.results || typeof body.results !== 'object' || Array.isArray(body.results)) {
     return json({ error: 'Tindakan tidak dikenal.' }, 400);
   }
+  try {
+    const existing = await readScores(db);
+    if (existing.initialized) return json(existing);
+  } catch (_) { return json({ error: 'Skor bersama sementara tidak dapat dimuat.' }, 503); }
   const entries = Object.entries(body.results).slice(0, 240);
   const statements = [];
   for (const [matchId, entry] of entries) {

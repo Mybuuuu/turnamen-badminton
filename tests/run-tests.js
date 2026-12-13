@@ -210,9 +210,11 @@ let br = buildPlayoffBracket(allSt);
 check('Insight kosong: progres 0/15', insA.played === 0 && insA.progressText === '0 dari 15 pertandingan selesai');
 check('Insight kosong: leader/gap/pointDiff berstatus empty', insA.leader.status === 'empty' && insA.pointGap.status === 'empty' && insA.bestPointDiff.status === 'empty');
 check('Insight kosong: semua batang 0%', insA.bars.every((b) => b.widthPct === 0 && b.row.points === 0));
-check('Bracket kosong: kedua slot empty, tanpa konflik', br.slotA.status === 'empty' && br.slotB.status === 'empty' && br.conflict.severity === 'none');
+check('Bracket kosong: kedua grup none, 2 semifinal kosong, tanpa konflik',
+  br.groupA.status === 'none' && br.groupB.status === 'none' && br.games.length === 2 &&
+  br.games.every((g) => !g.left && !g.right && g.conflict.severity === 'none') && br.crossConflict.severity === 'none');
 
-// 2. Klasemen sementara dengan 1 pemimpin jelas & 1 seri di posisi pertama
+// 2. Klasemen sementara dengan 1 pemimpin jelas di A & 2 tim seri di B
 const groupB = getGroup('B');
 let mix = {};
 setGroupResult(mix, groupA, 'A1', 'A6', [[15, 10], [15, 12]]); // A1 +8
@@ -227,9 +229,10 @@ check('Insight sementara A: pemimpin A2 dengan jarak 0 poin terhadap posisi 2', 
 check('Insight sementara A: selisih poin reli tertinggi A2 (+20)', insA.bestPointDiff.rows.length === 1 && insA.bestPointDiff.rows[0].teamId === 'A2' && insA.bestPointDiff.maxDiff === 20);
 check('Insight seri B: tidak menyebut satu tim unggul', insB.leader.status === 'tie' && insB.leader.rows.length === 2 && insB.pointGap.status === 'tie');
 check('Insight seri B: selisih poin reli tertinggi mencantumkan kedua tim', insB.bestPointDiff.rows.length === 2 && insB.bestPointDiff.maxDiff === 10);
-check('Bracket sementara + seri B: status menunggu keputusan panitia', br.slotA.status === 'provisional' && br.slotB.status === 'tie' && br.matchTone === 'tie');
+check('Bracket sementara + batas lolos B seri: status menunggu keputusan panitia',
+  br.groupA.status === 'provisional' && br.groupB.status === 'tie' && br.playoffStatus.includes('keputusan panitia'));
 
-// 3. Kedua grup selesai penuh -> juara A1 vs B1 (tanpa konflik)
+// 3. Kedua grup selesai penuh -> default 1+3 semifinal (SF1: A1 vs B3, SF2: B1 vs B2) tanpa konflik
 let fullOk = {};
 TOURNAMENT.groups.forEach((g) => {
   g.matches.forEach((m) => {
@@ -242,33 +245,58 @@ allSt = computeAll(TOURNAMENT, fullOk);
 insA = buildGroupInsight(allSt[0]);
 br = buildPlayoffBracket(allSt);
 check('Insight final A: unggul 3 poin dari posisi 2 (A2)', insA.leader.status === 'champion' && insA.pointGap.status === 'clear' && insA.pointGap.gap === 3 && insA.pointGap.nextTeams[0].teamId === 'A2');
-check('Bracket final A1 vs B1: confirmed & tanpa konflik', br.slotA.status === 'confirmed' && br.slotB.status === 'confirmed' && br.matchTone === 'ready' && br.conflict.severity === 'none');
+check('Bracket default 1+3: SF1 A1 vs B3, SF2 B1 vs B2, confirmed & tanpa konflik',
+  br.groupA.status === 'confirmed' && br.groupB.status === 'confirmed' &&
+  br.games[0].left.teamId === 'A1' && br.games[0].right.teamId === 'B3' &&
+  br.games[1].left.teamId === 'B1' && br.games[1].right.teamId === 'B2' &&
+  br.crossConflict.severity === 'none');
 
-// 4. Konflik pemain: Alex & Leo (A2) juara Grup A vs Alex & Chyntia (B5) juara Grup B
+// 3b. Konfigurasi 2+2 semifinal (SF1: A1 vs B2, SF2: B1 vs A2) dan 1+1 final (A1 vs B1)
+const origSlotsA = groupA.qualifyingSlots;
+const origSlotsB = groupB.qualifyingSlots;
+groupA.qualifyingSlots = 2;
+groupB.qualifyingSlots = 2;
+br = buildPlayoffBracket(computeAll(TOURNAMENT, fullOk));
+check('Bracket 2+2: SF1 A1 vs B2 dan SF2 B1 vs A2',
+  br.games.length === 2 && br.games[0].left.teamId === 'A1' && br.games[0].right.teamId === 'B2' &&
+  br.games[1].left.teamId === 'B1' && br.games[1].right.teamId === 'A2');
+groupA.qualifyingSlots = 1;
+groupB.qualifyingSlots = 1;
+br = buildPlayoffBracket(computeAll(TOURNAMENT, fullOk));
+check('Bracket 1+1: 1 partai Final A1 vs B1',
+  br.games.length === 1 && br.games[0].label === 'Final' && br.games[0].left.teamId === 'A1' && br.games[0].right.teamId === 'B1');
+groupA.qualifyingSlots = origSlotsA;
+groupB.qualifyingSlots = origSlotsB;
+
+// 4. Konflik pemain lintas semifinal: Alex & Leo (A2) juara A, Alex & Chyntia (B5) juara B
 let conflictRes = {};
 groupA.matches.forEach((m) => {
-  // A2 selalu menang; selain itu seed kecil menang
   const aWins = m.homeId === 'A2' || (m.awayId !== 'A2' && +m.homeId.slice(1) < +m.awayId.slice(1));
   conflictRes[m.id] = { games: aWins ? [[15, 9], [15, 9]] : [[9, 15], [9, 15]] };
 });
 groupB.matches.forEach((m) => {
-  // B5 selalu menang; selain itu seed kecil menang
   const aWins = m.homeId === 'B5' || (m.awayId !== 'B5' && +m.homeId.slice(1) < +m.awayId.slice(1));
   conflictRes[m.id] = { games: aWins ? [[15, 9], [15, 9]] : [[9, 15], [9, 15]] };
 });
 allSt = computeAll(TOURNAMENT, conflictRes);
 br = buildPlayoffBracket(allSt);
-check('Konflik pemain: A2 & B5 juara, konflik direct Alex terdeteksi', br.slotA.row.teamId === 'A2' && br.slotB.row.teamId === 'B5' &&
-  br.conflict.severity === 'direct' && br.conflict.conflicts[0].playerName === 'Alex' && br.matchTone === 'conflict');
+check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
+  br.crossConflict.severity !== 'none' && br.crossConflict.conflicts[0].playerName === 'Alex' &&
+  br.playoffStatus.includes('konflik pemain'));
 
-// 5. Potensi konflik saat seri di posisi pertama (A2 ikut seri di A, B5 posisi 1 di B)
-let potRes = {};
-setGroupResult(potRes, groupA, 'A1', 'A6', [[15, 10], [15, 10]]);
-setGroupResult(potRes, groupA, 'A2', 'A5', [[15, 10], [15, 10]]); // A1 & A2 seri di pos 1
-setGroupResult(potRes, groupB, 'B5', 'B2', [[15, 10], [15, 10]]); // B5 pemimpin B
-allSt = computeAll(TOURNAMENT, potRes);
-br = buildPlayoffBracket(allSt);
-check('Konflik potensial: Alex di seri pos 1 A dan pos 1 B', br.conflict.severity === 'potential' && br.conflict.conflicts[0].playerName === 'Alex');
+// 5. Uji API backend Cloudflare Pages Functions (functions/api/scores.js)
+(async () => {
+  const { pathToFileURL } = require('url');
+  const api = await import(pathToFileURL(path.join(__dirname, '..', 'functions', 'api', 'scores.js')).href);
+  check('API cleanEntry: 2-0 valid', !!api.cleanEntry('A-R1-M1', { games: [[15, 11], [16, 14]], scoring: RULES.id }));
+  check('API cleanEntry: 0-2 valid', !!api.cleanEntry('A-R1-M1', { games: [[11, 15], [14, 16]], scoring: RULES.id }));
+  check('API cleanEntry: 2-1 (3 gim) valid', !!api.cleanEntry('A-R1-M1', { games: [[15, 11], [11, 15], [15, 12]], scoring: RULES.id }));
+  check('API cleanEntry: 1-2 (3 gim) valid', !!api.cleanEntry('B-R3-M2', { games: [[15, 13], [18, 20], [20, 21]], scoring: RULES.id }));
+  check('API cleanEntry: 2-0 dengan Gim 3 tambahan ditolak', !api.cleanEntry('A-R1-M1', { games: [[15, 10], [15, 12], [10, 15]], scoring: RULES.id }));
+  check('API cleanEntry: 1-1 tanpa Gim 3 ditolak', !api.cleanEntry('A-R1-M1', { games: [[15, 10], [10, 15]], scoring: RULES.id }));
+  check('API cleanEntry: skor 15-14 tidak sah ditolak', !api.cleanEntry('A-R1-M1', { games: [[15, 14], [15, 10]], scoring: RULES.id }));
+  check('API cleanEntry: matchId tidak valid ditolak', !api.cleanEntry('C-R1-M1', { games: [[15, 10], [15, 10]], scoring: RULES.id }));
 
-console.log(`\n${passed} lulus, ${failed} gagal`);
-process.exit(failed ? 1 : 0);
+  console.log(`\n${passed} lulus, ${failed} gagal`);
+  process.exit(failed ? 1 : 0);
+})();

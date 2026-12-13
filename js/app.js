@@ -273,6 +273,9 @@
       return `<article class="bracket-card bracket-match tone-${game.left && game.right ? 'ready' : 'waiting'}"><div class="bracket-card-head"><span class="bracket-origin">${game.label} · BO3</span></div><p class="bracket-matchup">${side(game.left)} <span class="bracket-vs">vs</span> ${side(game.right)}</p>${conflict}</article>`;
     };
     const conflicts = bracket.games.map((g) => g.conflict).filter((c) => c.severity !== 'none');
+    if (!conflicts.length && bracket.crossConflict && bracket.crossConflict.severity !== 'none') {
+      conflicts.push(bracket.crossConflict);
+    }
     return `<div class="bracket-board"><div class="bracket-slots">${groupCard(bracket.groupA)}${groupCard(bracket.groupB)}</div>${conflicts.map(conflictAlertHtml).join('')}<p class="bracket-match-status">${esc(bracket.playoffStatus)}</p><div class="bracket-slots">${bracket.games.map(semiCard).join('')}</div><article class="bracket-card bracket-champion"><div class="bracket-card-head"><span class="bracket-origin">Final · BO3</span></div><p class="bracket-champion-status">${esc(bracket.championNote)}</p></article></div>`;
   }
   // ---------- Insight Klasemen ----------
