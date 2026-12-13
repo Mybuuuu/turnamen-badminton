@@ -1,5 +1,8 @@
 const RULE_ID = 'bwf-15x3';
 const MATCH_ID = /^[AB]-(?:R[1-5]-M[1-3]|P-[A-Za-z0-9_-]{1,160})$/;
+const TEAM_ID = /^[A-Za-z0-9_-]{1,32}$/;
+const GROUP_IDS = ['A', 'B'];
+const MAX_ROUNDS = 32;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -34,22 +37,76 @@ function cleanEntry(matchId, entry) {
   return { games, scoring: RULE_ID };
 }
 
-export { validGame, cleanEntry };
+function cleanGroups(groups) {
+  if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return null;
+  const clean = {};
+  for (const groupId of GROUP_IDS) {
+    const group = groups[groupId];
+    if (!group || typeof group !== 'object' || !Array.isArray(group.teams)) return null;
+    if (group.teams.length < 2 || group.teams.length > 16) return null;
+    const seenIds = new Set();
+    const teams = [];
+    for (const team of group.teams) {
+      if (!team || typeof team !== 'object') return null;
+      const id = String(team.id || '').trim();
+      const code = String(team.code || id).trim();
+      const name = String(team.name || '').trim();
+      if (!TEAM_ID.test(id) || seenIds.has(id) || !code || code.length > 16 || !name || name.length > 48) return null;
+      if (!Array.isArray(team.players) || team.players.length !== 2) return null;
+      const players = team.players.map((p) => String(p || '').trim());
+      if (players.some((p) => !p || p.length > 32)) return null;
+      seenIds.add(id);
+      teams.push({ id, code, name, players });
+    }
+    const rawSlots = Number(group.qualifyingSlots);
+    const qualifyingSlots = Number.isInteger(rawSlots) && rawSlots >= 1 && rawSlots <= teams.length ? rawSlots : 1;
+    const roundAssignments = {};
+    if (group.roundAssignments && typeof group.roundAssignments === 'object' && !Array.isArray(group.roundAssignments)) {
+      for (const [key, value] of Object.entries(group.roundAssignments).slice(0, 240)) {
+        const round = Number(value);
+        if (key && key.length <= 80 && Number.isInteger(round) && round >= 1 && round <= MAX_ROUNDS) {
+          roundAssignments[key] = round;
+        }
+      }
+    }
+    clean[groupId] = { qualifyingSlots, roundAssignments, teams };
+  }
+  return clean;
+}
+
+export { validGame, cleanEntry, cleanGroups };
 
 function requireDatabase(env) {
   return env && env.TOURNAMENT_DB;
 }
 
+async function ensureSettingsTable(db) {
+  await db.prepare(
+    'CREATE TABLE IF NOT EXISTS tournament_settings (id INTEGER PRIMARY KEY CHECK (id = 1), groups_json TEXT NOT NULL, updated_at TEXT NOT NULL)'
+  ).run();
+}
+
 async function readScores(db) {
+  await ensureSettingsTable(db);
   const rows = await db.prepare('SELECT match_id, games_json, scoring, updated_at FROM tournament_scores').all();
   const meta = await db.prepare('SELECT initialized FROM tournament_meta WHERE id = 1').first();
+  const settings = await db.prepare('SELECT groups_json, updated_at FROM tournament_settings WHERE id = 1').first();
   const results = {};
   for (const row of (rows.results || [])) {
     try {
       results[row.match_id] = { games: JSON.parse(row.games_json), scoring: row.scoring, updatedAt: row.updated_at };
     } catch (_) { /* lewati entri yang rusak; fungsi tidak mengubah data di luar skema */ }
   }
-  return { results, initialized: !!(meta && meta.initialized) };
+  let groups = null;
+  if (settings && settings.groups_json) {
+    try { groups = cleanGroups(JSON.parse(settings.groups_json)); } catch (_) { groups = null; }
+  }
+  return {
+    results,
+    initialized: !!(meta && meta.initialized),
+    groups,
+    groupsUpdatedAt: settings ? settings.updated_at : null,
+  };
 }
 
 export async function onRequestGet({ env }) {
@@ -65,6 +122,18 @@ export async function onRequestPost({ request, env }) {
   let body;
   try { body = await request.json(); }
   catch (_) { return json({ error: 'Data permintaan tidak valid.' }, 400); }
+
+  if (body.action === 'initializeGroups') {
+    const clean = cleanGroups(body.groups);
+    if (!clean) return json({ error: 'Pengaturan grup tidak valid.' }, 400);
+    try {
+      await ensureSettingsTable(db);
+      await db.prepare(
+        'INSERT OR IGNORE INTO tournament_settings (id, groups_json, updated_at) VALUES (1, ?, ?)'
+      ).bind(JSON.stringify(clean), new Date().toISOString()).run();
+      return json(await readScores(db));
+    } catch (_) { return json({ error: 'Pengaturan grup bersama sementara tidak dapat disimpan.' }, 503); }
+  }
 
   if (body.action !== 'initialize' || !body.results || typeof body.results !== 'object' || Array.isArray(body.results)) {
     return json({ error: 'Tindakan tidak dikenal.' }, 400);
@@ -95,6 +164,18 @@ export async function onRequestPut({ request, env }) {
   let body;
   try { body = await request.json(); }
   catch (_) { return json({ error: 'Data permintaan tidak valid.' }, 400); }
+  if (body.action === 'saveGroups') {
+    const clean = cleanGroups(body.groups);
+    if (!clean) return json({ error: 'Pengaturan grup tidak valid.' }, 400);
+    const updatedAt = new Date().toISOString();
+    try {
+      await ensureSettingsTable(db);
+      await db.prepare(
+        'INSERT INTO tournament_settings (id, groups_json, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET groups_json = excluded.groups_json, updated_at = excluded.updated_at'
+      ).bind(JSON.stringify(clean), updatedAt).run();
+      return json({ ok: true, groups: clean, updatedAt });
+    } catch (_) { return json({ error: 'Pengaturan grup bersama sementara tidak dapat disimpan.' }, 503); }
+  }
   const clean = cleanEntry(body.matchId, body.entry);
   if (!clean) return json({ error: 'Skor pertandingan tidak valid.' }, 400);
   const updatedAt = new Date().toISOString();

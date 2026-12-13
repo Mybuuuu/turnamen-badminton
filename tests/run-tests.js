@@ -296,6 +296,27 @@ check('Konflik pemain Alex (A2 lolos A & B5 lolos B) terdeteksi pada bracket',
   check('API cleanEntry: 1-1 tanpa Gim 3 ditolak', !api.cleanEntry('A-R1-M1', { games: [[15, 10], [10, 15]], scoring: RULES.id }));
   check('API cleanEntry: skor 15-14 tidak sah ditolak', !api.cleanEntry('A-R1-M1', { games: [[15, 14], [15, 10]], scoring: RULES.id }));
   check('API cleanEntry: matchId tidak valid ditolak', !api.cleanEntry('C-R1-M1', { games: [[15, 10], [15, 10]], scoring: RULES.id }));
+  const sampleGroups = {
+    A: {
+      qualifyingSlots: 1,
+      roundAssignments: { 'A1::A5': 1 },
+      teams: [
+        { id: 'A1', code: 'A1', name: 'Wilsen & Turas', players: ['Wilsen', 'Turas'] },
+        { id: 'A5', code: 'A5', name: 'Akbar & Nazieh', players: ['Akbar', 'Nazieh'] },
+      ],
+    },
+    B: {
+      qualifyingSlots: 2,
+      roundAssignments: { 'B1::B2': 1 },
+      teams: [
+        { id: 'B1', code: 'B1', name: 'Gracella & Delia', players: ['Gracella', 'Delia'] },
+        { id: 'B2', code: 'B2', name: 'Putri & Sriyani', players: ['Putri', 'Sriyani'] },
+      ],
+    },
+  };
+  check('API cleanGroups: pengaturan 2 grup valid diterima', !!api.cleanGroups(sampleGroups));
+  check('API cleanGroups: grup dengan kurang dari 2 tim ditolak', !api.cleanGroups({ A: { qualifyingSlots: 1, teams: [sampleGroups.A.teams[0]] }, B: sampleGroups.B }));
+  check('API cleanGroups: ID tim duplikat ditolak', !api.cleanGroups({ A: { qualifyingSlots: 1, teams: [sampleGroups.A.teams[0], sampleGroups.A.teams[0]] }, B: sampleGroups.B }));
 
   console.log(`\n${passed} lulus, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

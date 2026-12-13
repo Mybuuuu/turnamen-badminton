@@ -9,6 +9,7 @@
   const { validateMatch, checkGameScore, parseScoreInput, summarizeGames } = BT.scoring;
 
   const savedTeams = BT.storage.loadTeams();
+  const hasLocalTeamConfig = Boolean(savedTeams && (savedTeams.A || savedTeams.B || savedTeams.teams));
   TOURNAMENT.groups.forEach((group) => {
     const savedGroup = savedTeams && savedTeams[group.id];
     if (savedGroup && Array.isArray(savedGroup.teams) && savedGroup.teams.length >= 2) {
@@ -34,6 +35,7 @@
     computed: [],
   };
   const pendingRemoteMatches = new Map();
+  let pendingRemoteGroups = null;
   let liveScoresReady = false;
   let livePollTimer = null;
   let liveSyncInFlight = false;
@@ -643,6 +645,37 @@
     });
   }
 
+  function serializeCurrentGroups() {
+    return Object.fromEntries(TOURNAMENT.groups.map((g) => [g.id, {
+      qualifyingSlots: g.qualifyingSlots,
+      roundAssignments: g.roundAssignments || {},
+      teams: g.teams.map((t) => ({ id: t.id, code: t.code || t.id, name: t.name, players: t.players.slice() })),
+    }]));
+  }
+
+  function applyRemoteGroups(remoteGroups) {
+    if (!remoteGroups || typeof remoteGroups !== 'object') return false;
+    const before = JSON.stringify(serializeCurrentGroups());
+    let appliedAny = false;
+    TOURNAMENT.groups.forEach((group) => {
+      const incoming = remoteGroups[group.id];
+      if (!incoming || !Array.isArray(incoming.teams) || incoming.teams.length < 2) return;
+      if (BT.data.setTeams(group.id, incoming.teams, incoming.qualifyingSlots, incoming.roundAssignments)) {
+        appliedAny = true;
+      }
+    });
+    if (!appliedAny) return false;
+    const afterObj = serializeCurrentGroups();
+    const changed = JSON.stringify(afterObj) !== before;
+    if (changed) BT.storage.saveTeams(afterObj);
+    return changed;
+  }
+
+  function publishRemoteGroups(groups) {
+    pendingRemoteGroups = groups;
+    flushPendingRemote();
+  }
+
   function publishRemoteMatch(matchId) {
     if (!state.results[matchId]) return;
     const entry = state.results[matchId];
@@ -656,9 +689,20 @@
   }
 
   function flushPendingRemote() {
-    if (!liveScoresReady || !pendingRemoteMatches.size || remoteFlushPromise) return remoteFlushPromise;
+    if (!liveScoresReady || (!pendingRemoteMatches.size && !pendingRemoteGroups) || remoteFlushPromise) return remoteFlushPromise;
     remoteFlushPromise = (async () => {
-      while (liveScoresReady && pendingRemoteMatches.size) {
+      while (liveScoresReady && (pendingRemoteGroups || pendingRemoteMatches.size)) {
+        if (pendingRemoteGroups) {
+          const groupsToSend = pendingRemoteGroups;
+          try {
+            await writeRemote('', { method: 'PUT', body: JSON.stringify({ action: 'saveGroups', groups: groupsToSend }) });
+            if (pendingRemoteGroups === groupsToSend) pendingRemoteGroups = null;
+          } catch (_) {
+            setSyncStatus('offline', 'Perubahan lokal tersimpan · sinkronisasi akan dicoba lagi');
+            return;
+          }
+          continue;
+        }
         const [matchId, entry] = pendingRemoteMatches.entries().next().value;
         try {
           if (entry) {
@@ -672,10 +716,10 @@
           return;
         }
       }
-      setSyncStatus('live', 'Live · skor tersinkron ke semua perangkat');
+      setSyncStatus('live', 'Live · skor & tim tersinkron ke semua perangkat');
     })().finally(() => {
       remoteFlushPromise = null;
-      if (liveScoresReady && pendingRemoteMatches.size) flushPendingRemote();
+      if (liveScoresReady && (pendingRemoteGroups || pendingRemoteMatches.size)) flushPendingRemote();
     });
     return remoteFlushPromise;
   }
@@ -690,6 +734,16 @@
     }
     try {
       let snapshot = await writeRemote('', { method: 'GET', headers: {} });
+      let groupsChanged = false;
+      if (snapshot.groups && !pendingRemoteGroups) {
+        groupsChanged = applyRemoteGroups(snapshot.groups);
+      } else if (initial && !snapshot.groups && hasLocalTeamConfig) {
+        snapshot = await writeRemote('', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'initializeGroups', groups: serializeCurrentGroups() }),
+        });
+        if (snapshot.groups && !pendingRemoteGroups) groupsChanged = applyRemoteGroups(snapshot.groups);
+      }
       if (initial && !snapshot.initialized && Object.keys(state.results).length) {
         snapshot = await writeRemote('', {
           method: 'POST',
@@ -706,16 +760,16 @@
         if (entry) merged[matchId] = entry;
         else delete merged[matchId];
       });
-      const changed = JSON.stringify(merged) !== JSON.stringify(state.results);
+      const changed = groupsChanged || JSON.stringify(merged) !== JSON.stringify(state.results);
       state.results = merged;
       liveScoresReady = true;
       BT.storage.saveResults(state.results, state.legacy, state.unknown);
-      setSyncStatus('live', 'Live · pembaruan skor otomatis untuk semua perangkat');
+      setSyncStatus('live', 'Live · pembaruan otomatis untuk semua perangkat');
       if (changed) render();
       flushPendingRemote();
     } catch (_) {
       liveScoresReady = false;
-      setSyncStatus('offline', 'Papan skor bersama tidak terhubung · skor lokal tetap tersimpan');
+      setSyncStatus('offline', 'Papan skor bersama tidak terhubung · data lokal tetap tersimpan');
     } finally {
       liveSyncInFlight = false;
     }
@@ -860,6 +914,7 @@
       showStatus('Pengaturan grup gagal disimpan. Periksa penyimpanan lokal browser.');
       return;
     }
+    publishRemoteGroups(serializeCurrentGroups());
     if (typeof teamDialog.close === 'function') teamDialog.close();
     else teamDialog.removeAttribute('open');
     render();
